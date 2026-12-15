@@ -1,0 +1,42 @@
+import type { EditPort, EditResult, EditState } from '../contracts'
+import { check, EditFailure } from './guards'
+import { Transaction } from './transaction'
+
+function attempt(state: EditState, change: (tx: Transaction) => EditState): EditResult {
+  try {
+    check(Number.isSafeInteger(state.revision) && state.revision >= 0 &&
+      Number.isSafeInteger(state.revision + 1), '文稿版本无效。')
+    return { ok: true, state: change(new Transaction(state)) }
+  } catch (error) {
+    return { ok: false, reason: error instanceof EditFailure ? error.message : '文稿或历史记录无效，未写入修改。' }
+  }
+}
+
+export const preview: EditPort['preview'] = (state, proposal) => attempt(state, tx => {
+  tx.plan(proposal, 'preview')
+  return { ...state, deck: tx.finish().deck }
+})
+
+export const apply: EditPort['apply'] = (state, proposal, label) => attempt(state, tx => {
+  const revision = state.revision + 1
+  const id = 'edit-' + revision
+  check(!state.history.some(h => h.id === id), '历史编号重复，请检查草稿。')
+  const { scope, changes } = tx.plan(proposal, id)
+  const { deck, inverse } = tx.finish()
+  const entry = { id, label, scope, changes, inverse, undone: false }
+  return { ...state, revision, deck, history: [...state.history, entry] }
+})
+
+function toggle(state: EditState, id: string, undo: boolean) {
+  return attempt(state, tx => {
+    const matches = state.history.filter(h => h.id === id)
+    check(matches.length === 1, '找不到唯一的历史记录。')
+    tx.restore(matches[0], undo)
+    const { deck } = tx.finish(undo)
+    const history = state.history.map(h => h.id === id ? { ...h, undone: undo } : h)
+    return { ...state, deck, history, revision: state.revision + 1 }
+  })
+}
+
+export const undo: EditPort['undo'] = (state, id) => toggle(state, id, true)
+export const redo: EditPort['redo'] = (state, id) => toggle(state, id, false)

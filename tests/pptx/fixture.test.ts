@@ -4,10 +4,10 @@ import JSZip from 'jszip'
 import { exportPptx, openPptx } from '../../src/pptx'
 import { phrase, prefix, shorter } from '../shared/sample'
 
-// Optional independent oracle input. No private files or machine paths in CI.
-const fixture = process.env.SLIDEPATCH_FIXTURE
-test.runIf(fixture)('20 页外部样稿仅第 8 页第 2 个 run 改变', async () => {
-  const bytes = new Uint8Array(await readFile(fixture!))
+// Independent synthetic oracle input. No private files or machine paths in CI.
+const fixture = process.env.SLIDEPATCH_FIXTURE || 'fixtures/external-20.pptx'
+test('20 页外部样稿仅第 8 页第 2 个 run 改变', async () => {
+  const bytes = new Uint8Array(await readFile(fixture))
   const project = await openPptx(bytes)
   expect(project.deck.slides).toHaveLength(20)
   expect(project.deck.slides.every(slide => slide.shapes.length === 20)).toBe(true)

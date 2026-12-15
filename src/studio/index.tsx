@@ -42,6 +42,7 @@ function Home({ ports, open }: { ports: StudioProps; open(session: DocumentSessi
   const [error, setError] = useState('')
   const [busy, setBusy] = useState('')
   const pending = useRef(0)
+  const working = useRef(false)
   const file = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
   const [creating, setCreating] = useState(false)
@@ -60,7 +61,8 @@ function Home({ ports, open }: { ports: StudioProps; open(session: DocumentSessi
   }, [ports.drafts, refresh])
 
   async function run(label: string, work: () => Promise<DocumentSession>) {
-    if (busy) return
+    if (working.current) return
+    working.current = true
     const id = ++pending.current
     setBusy(label)
     setError('')
@@ -72,13 +74,14 @@ function Home({ ports, open }: { ports: StudioProps; open(session: DocumentSessi
     } catch (e) {
       if (id === pending.current) setError(errorMessage(e))
     } finally {
-      if (id === pending.current) setBusy('')
+      if (id === pending.current) { working.current = false; setBusy('') }
     }
   }
 
   function importFile(input?: File) {
     if (!input || busy) return
     if (!/\.pptx$/i.test(input.name)) return setError('请选择未加密的 .pptx 文件。')
+    if (input.size > 64 * 1024 * 1024) return setError('文稿超过 64 MiB，请压缩后再导入。')
     void run('正在导入文稿', async () => {
       const bytes = new Uint8Array(await input.arrayBuffer())
       const project = await ports.pptx.openPptx(bytes)
@@ -156,10 +159,11 @@ function Home({ ports, open }: { ports: StudioProps; open(session: DocumentSessi
         {error && <p role="alert" className={s.error}>{error}</p>}
         {busy && <div className={s.loading} role="status">
           <LoaderCircle className={s.spin} />{busy}…
-          <button className={s.ghost} onClick={() => { pending.current++; setBusy('') }}><X />停止等待</button>
+          <button className={s.ghost} onClick={() => { pending.current++; working.current = false; setBusy('') }}><X />停止等待</button>
         </div>}
         {!creating && <section className={s.recent}>
           <h2><Clock3 />最近草稿</h2>
+          <small>仅保存在当前浏览器，清除网站数据会删除草稿。</small>
           {listError ? <div className={s.error} role="alert">{listError}
             <button className={s.ghost} onClick={() => setRefresh(r => r + 1)}>重新加载</button>
           </div> : !recent ? <p role="status">正在读取草稿…</p> : recent.length === 0

@@ -138,19 +138,19 @@ test('never shortens overlong text or silently shrinks it below the readability 
 })
 
 test.each([
-  ['进度', '0%', 0],
-  ['完成率', '80.0%', 0.8],
-  ['占比', '100％', 1],
-  ['覆盖率', '120%', null],
-  ['门店数量', '3.5 万家', null],
-  ['增长率', '80%', null],
-  ['覆盖率同比增长', '80%', null],
-  ['Share price change', '5%', null],
-  ['Change in coverage', '5%', null],
-  ['Rollout progress', '42%', 0.42],
-  ['进度', '-12%', null],
-  ['进度', '约 60%', null],
-] as const)('restricts the progress indicator to a bounded share: %s %s', (label, value, ratio) => {
+  ['进度', '0%'],
+  ['完成率', '80.0%'],
+  ['占比', '100％'],
+  ['覆盖率', '120%'],
+  ['门店数量', '3.5 万家'],
+  ['增长率', '80%'],
+  ['覆盖率同比增长', '80%'],
+  ['Share price change', '5%'],
+  ['Change in coverage', '5%'],
+  ['Rollout progress', '42%'],
+  ['进度', '-12%'],
+  ['进度', '约 60%'],
+] as const)('keeps a metric editable without an independent progress bar: %s %s', (label, value) => {
   const plan = samplePlan()
   plan.pages[3].items = [{ value, label, detail: '统计口径' }]
   const slide = layout(plan, 'light').slides[3]
@@ -158,13 +158,9 @@ test.each([
   expect(textBoxes(slide).map(text)).toContain(value)
   const track = slide.shapes.find(s => s.id.endsWith('-track'))
   const bar = slide.shapes.find(s => s.id.endsWith('-progress'))
-  if (ratio === null) {
-    expect(track).toBeUndefined()
-    expect(bar).toBeUndefined()
-  } else {
-    expect((bar?.w ?? 0) / 848).toBeCloseTo(ratio)
-    if (ratio < 1) expect(track?.w).toBe(848)
-  }
+  expect(track).toBeUndefined()
+  expect(bar).toBeUndefined()
+  expect(textBoxes(slide).map(text)).toContain('统计口径')
 })
 
 test('long labels and dates coexist on every step of a four-stage timeline', () => {

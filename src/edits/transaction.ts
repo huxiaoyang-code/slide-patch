@@ -26,6 +26,18 @@ function ensureDistinct(object: ObjectEdit, field: Field, range?: Span) {
   }
 }
 
+// Only a confirmed useFirstRun grant can yield a patch with formatting
+// differences. Keep the consent tied to that operation and its exact runs,
+// even after a draft has been serialized. Never persist a preview as consent.
+function recordConsent(shape: Shape, patch: TextPatch, undo: boolean) {
+  if (!shape.source || !patch.formatting.length || patch.id.startsWith('preview/')) return
+  const records = (shape.source.slidePatchRunConsent ?? {}) as Record<string, number[]>
+  if (undo) delete records[patch.id]
+  else records[patch.id] = [patch.paragraph, ...patch.slices.map(s => s.run)]
+  if (Object.keys(records).length) shape.source.slidePatchRunConsent = records
+  else delete shape.source.slidePatchRunConsent
+}
+
 // The transaction privately owns the touched shapes. Nothing is published
 // until every selected change and every resulting literal lock has passed.
 export class Transaction {
@@ -148,6 +160,7 @@ export class Transaction {
           check(shape.kind === 'text', '目标不是文本框。')
           boundaries(before, start, start + (undo ? patch.after : patch.before).length)
           splice(shape, patch, start, undo)
+          recordConsent(shape, patch, undo)
         } else {
           if (same(patch.before, patch.after)) continue
           check(same(read(shape, patch.field), undo ? patch.after : patch.before),

@@ -23,7 +23,7 @@ type Props = {
   select(targets: Selection[]): void
   lock(lock: Lock): void
   modify(field: Field, value: FieldValues[Field]): void
-  rewrite(): void
+  rewrite(includePage?: boolean): void
   stop(): void
   restore(id: string, redo: boolean): void
 }
@@ -99,7 +99,7 @@ export function Inspector(props: Props) {
             <LockPanel {...props} shape={obj} target={item} multi={!single} />
           </div>
         })}
-        {tab === 'ai' ? <Composer {...props} /> : single ?
+        {tab === 'ai' ? <Composer key={JSON.stringify(selection)} {...props} /> : single ?
           <Properties key={JSON.stringify([target, state.history.length])} {...props} shape={shape} target={target} />
           : <p className={s.muted}>请选择一个对象调整属性。多选时可以一起改写文字。</p>}
       </>}
@@ -163,11 +163,12 @@ function LockPanel({ target, shape, state, lock, multi, thinking }: Props & {
 
 function Composer({ instruction, setInstruction, thinking, state, selection, rewrite, stop, focus }: Props) {
   const ref = useRef<HTMLTextAreaElement>(null)
+  const [includePage, setIncludePage] = useState(false)
   const reason = unavailable(state, selection, 'text')
   useEffect(() => { if (focus) ref.current?.focus() }, [focus])
   if (reason) return <p className={s.warning}>{reason}</p>
   return (
-    <form className={s.composer} onSubmit={e => { e.preventDefault(); rewrite() }}>
+    <form className={s.composer} onSubmit={e => { e.preventDefault(); rewrite(includePage) }}>
       <label>修改要求
         <textarea ref={ref} rows={4} value={instruction} disabled={thinking}
           placeholder="例如，精简表达，保留原意和数字…" onChange={e => setInstruction(e.target.value)}
@@ -180,11 +181,15 @@ function Composer({ instruction, setInstruction, thinking, state, selection, rew
         {['精简表达', '更正式', '突出重点'].map(prompt => <button key={prompt} type="button" disabled={thinking}
           onClick={() => { setInstruction(prompt); ref.current?.focus() }}>{prompt}</button>)}
       </div>
+      <label className={s.inline}>
+        <input type="checkbox" checked={includePage} disabled={thinking}
+          onChange={e => setIncludePage(e.target.checked)} />附带同页上下文
+      </label>
       <button className={s.primary} disabled={thinking || !instruction.trim()}>
         {thinking ? <><LoaderCircle className={s.spin} />正在生成…</> : <><Sparkles />生成建议</>}
       </button>
       {thinking && <button type="button" className={s.outline} onClick={stop}>停止等待</button>}
-      <small>仅发送选中文字、保护原文与指令。确认前不会写入文稿。</small>
+      <small>{includePage ? '另发送本页可读取文字的前 600 字供参考，仍只允许改写选区。' : '仅发送选中文字、选区内的保护原文与指令。'}确认前不会写入文稿。</small>
     </form>
   )
 }

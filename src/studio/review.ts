@@ -70,6 +70,17 @@ export function unavailable(state: EditState, selection: Selection[], field: Fie
       if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || start >= end ||
           end > text.length || splitsPair(start) || splitsPair(end)) return '文字范围无效，请重新选择。'
     }
+    if (field === 'text' && shape.kind === 'text') {
+      const selected = selectionText(shape, target)
+      if (!selected.trim()) continue
+      const pos = (target.range?.start ?? 0) + selected.length - selected.trimStart().length
+      const text = textOf(shape)
+      if (state.locks.some(lock => {
+        if (lock.kind !== 'literal' || !sameObject(lock, target) || !lock.value) return false
+        const start = text.lastIndexOf(lock.value, pos)
+        return start >= 0 && start + lock.value.length >= pos + selected.trim().length
+      })) return '选中文字已受保护。'
+    }
   }
 }
 
@@ -82,7 +93,7 @@ export function authorize(state: EditState, selection: Selection[], field: Field
   }
 }
 
-export function prepareRewrite(state: EditState, selection: Selection[], instruction: string) {
+export function prepareRewrite(state: EditState, selection: Selection[], instruction: string, includePage = false) {
   if (!instruction.trim()) throw new Error('请输入修改要求。')
   const scope = authorize(state, selection, 'text')
   const targets = scope.grants.map(({ id, target }) => {
@@ -94,11 +105,18 @@ export function prepareRewrite(state: EditState, selection: Selection[], instruc
     return { grantId: id, text, protectedLiterals }
   })
   const request: RewriteRequest = { instruction: instruction.trim(), targets }
+  if (includePage) {
+    const page = state.deck.slides.find(s => s.id === selection[0].slideId)!
+    if (selection.some(t => t.slideId !== page.id)) throw new Error('请在同一页内选择改写目标。')
+    const context = page.shapes.filter((s): s is TextShape => s.kind === 'text')
+      .map(textOf).filter(Boolean).join('\n').slice(0, 600).replace(/[\uD800-\uDBFF]$/, '')
+    if (context) request.context = context
+  }
   return { scope, request }
 }
 
 export type Suggestion = { grantId: string; before: string; value: string; checked: boolean }
-export type Review = { scope: Scope; rows: Suggestion[] }
+export type Review = { scope: Scope; rows: Suggestion[]; manual?: boolean }
 
 export function startReview({ scope, request }: ReturnType<typeof prepareRewrite>, changes: Change[]): Review {
   // Never use model-supplied coordinates, fields or identifiers to create grants.
@@ -111,6 +129,19 @@ export function startReview({ scope, request }: ReturnType<typeof prepareRewrite
     return { grantId: id, before: request.targets[index].text, value, checked: true }
   })
   return { scope, rows }
+}
+
+/** A new grant for each checked target, issued only by an explicit user gesture. */
+export function consentToFormat(review: Review): Review {
+  const approved = new Map(review.rows.filter(row => row.checked).map(row => [row.grantId, crypto.randomUUID()]))
+  const grants = review.scope.grants.map(grant => {
+    const id = approved.get(grant.id)
+    return id ? { ...grant, id, formatPolicy: 'useFirstRun' as const } : grant
+  })
+  return {
+    ...review, scope: { ...review.scope, grants },
+    rows: review.rows.map(row => ({ ...row, grantId: approved.get(row.grantId) ?? row.grantId })),
+  }
 }
 
 export function checkedProposal(review: Review): Proposal {

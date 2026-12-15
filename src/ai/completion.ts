@@ -18,6 +18,9 @@ function hostError(error: unknown) {
   if (codes.some(v => /^(?:wait_)?timeout(?:error)?$/i.test(v))) {
     return new Error('Anna 响应超时，请先确认用量再决定是否重试。')
   }
+  if (codes.some(v => /^APP_PROVIDER_ERROR$/i.test(v))) {
+    return new Error('Anna 当前模型暂不可用，请检查 Anna 模型设置或稍后再试。未自动重试。')
+  }
   // Provider errors can contain request data. Never forward them to the UI.
   return new Error('Anna AI 请求失败，请检查网络和模型设置。未自动重试。')
 }
@@ -40,13 +43,14 @@ function readUsage(reply: Record<string, unknown>): Usage {
 
 function parseOutput(text: string): unknown {
   let fields = 0
-  const result: unknown = JSON.parse(text, (_, value: unknown) => {
+  const result: unknown = JSON.parse(text, (key, value: unknown) => {
     if (value && typeof value === 'object' && !Array.isArray(value)) fields += Object.keys(value).length
     // Reject broken UTF-16 and characters illegal in PPTX XML.
     if (typeof value === 'string' && /[\p{Cs}\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/u.test(value)) {
       throw new Error()
     }
-    return value
+    // Layout, selection offsets and the edit engine all use LF. Grant IDs are opaque.
+    return typeof value === 'string' && key !== 'grantId' ? value.replace(/\r\n?/g, '\n') : value
   })
   // JSON.parse keeps only the last duplicate key. In valid JSON every colon
   // outside a quoted string introduces exactly one field, even for escaped IDs.

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Check, LockKeyhole, PencilLine, RefreshCw, Sparkles, X } from 'lucide-react'
 import type { EditState } from '../contracts'
-import { objectAt, sameObject, type Review, type Suggestion } from './review'
+import { consentToFormat, objectAt, sameObject, type Review, type Suggestion } from './review'
 import s from './studio.module.css'
 
 // Keep common edges visible while emphasizing just the replacement, including emoji.
@@ -22,19 +22,20 @@ function difference(before: string, after: string) {
 type Props = {
   state: EditState
   review: Review
+  mixed?: boolean
   reason?: string
   update(next?: Review): void
   apply(): void
   recheck(): void
 }
 
-export function ReviewPane({ state, review, reason, update, apply, recheck }: Props) {
+export function ReviewPane({ state, review, reason, mixed, update, apply, recheck }: Props) {
   const [editing, setEditing] = useState('')
   const { rows, scope } = review
   const count = rows.filter(r => r.checked).length
   const stale = scope.revision !== state.revision
   function change(id: string, patch: Partial<Suggestion>) {
-    update({ scope, rows: rows.map(r => r.grantId === id ? { ...r, ...patch } : r) })
+    update({ ...review, rows: rows.map(r => r.grantId === id ? { ...r, ...patch } : r) })
   }
   return <>
     <div className={s.paneTitle}><Sparkles />审阅建议<small>{count} / {rows.length}</small></div>
@@ -73,6 +74,11 @@ export function ReviewPane({ state, review, reason, update, apply, recheck }: Pr
     </div>
     <div className={s.decisions}>
       {!stale && reason && <p role="alert" className={s.warning}>{reason}</p>}
+      {!stale && mixed && <button className={s.outline} onClick={() => update(consentToFormat(review))}>
+        统一勾选范围内的格式并预览
+      </button>}
+      {!stale && !reason && scope.grants.some(g => g.formatPolicy && rows.some(r => r.checked && r.grantId === g.id)) &&
+        <p className={s.warning}>选中文字将采用各行首个选中字符的格式。请核对预览后确认。</p>}
       <div className={s.inline}>
         <button className={s.outline} onClick={() => update()}>{rows.length === 1 ? '拒绝' : '全部拒绝'}</button>
         {stale ? <button className={s.primary} onClick={recheck}><RefreshCw />重新核对</button>

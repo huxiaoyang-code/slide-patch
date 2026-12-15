@@ -1,5 +1,5 @@
 import type { EditPort, EditResult, EditState } from '../contracts'
-import { check, EditFailure } from './guards'
+import { check, EditFailure, MixedFormat } from './guards'
 import { Transaction } from './transaction'
 
 function attempt(state: EditState, change: (tx: Transaction) => EditState): EditResult {
@@ -8,6 +8,7 @@ function attempt(state: EditState, change: (tx: Transaction) => EditState): Edit
       Number.isSafeInteger(state.revision + 1), '文稿版本无效。')
     return { ok: true, state: change(new Transaction(state)) }
   } catch (error) {
+    if (error instanceof MixedFormat) return { ok: false, code: 'mixed-format', reason: error.message }
     return { ok: false, reason: error instanceof EditFailure ? error.message : '文稿或历史记录无效，未写入修改。' }
   }
 }

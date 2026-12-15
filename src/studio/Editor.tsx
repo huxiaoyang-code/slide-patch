@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft, ChevronLeft, ChevronRight, CircleAlert, Download, History, Info, Layers, PanelLeft,
-  Redo2, Save, Undo2, X,
+  Redo2, Save, Sparkles, Undo2, X,
 } from 'lucide-react'
 import type { Draft, EditResult, Field, FieldValues, Lock, Selection, StudioProps, ThemeId } from '../contracts'
 import { Inspector, type Tab } from './Inspector'
 import { ReviewPane } from './ReviewPane'
 import {
   authorize, checkedProposal, errorMessage, evaluate, fieldNames, objectAt, prepareRewrite,
-  reconfirm, startReview, toggleLock, type Review,
+  reconfirm, selectionText, startReview, toggleLock, unavailable, type Review,
 } from './review'
 import s from './studio.module.css'
 
@@ -41,10 +41,12 @@ export function Editor({ initial, saved, ports, theme, changeTheme, onHome }: Pr
   const [busy, setBusy] = useState<'save' | 'download'>()
   const [overflow, setOverflow] = useState<string[]>([])
   const requestId = useRef(0)
+  const waiting = useRef(false)
   const currentRevision = useRef(revision)
   const activeThumb = useRef<HTMLButtonElement>(null)
   const inspector = useRef<HTMLElement>(null)
   const leave = useRef<HTMLDialogElement>(null)
+  const canRewrite = !review && !thinking && !unavailable(state, selection, 'text')
   const dirty = savedAt !== revision
   const undo = history.slice().reverse().find(h => !h.undone)
   const redo = history.find(h => h.undone)
@@ -86,6 +88,7 @@ export function Editor({ initial, saved, ports, theme, changeTheme, onHome }: Pr
 
   function stop() {
     requestId.current++
+    waiting.current = false
     setThinking(false)
   }
 
@@ -117,12 +120,13 @@ export function Editor({ initial, saved, ports, theme, changeTheme, onHome }: Pr
     } else if (tab !== 'props') setTab('ai')
   }
 
-  async function rewrite() {
-    if (thinking || review || !instruction.trim()) return
+  async function rewrite(includePage = false) {
+    if (waiting.current || review || !instruction.trim()) return
+    waiting.current = true
     const id = ++requestId.current
     setNotice(undefined)
     try {
-      const prepared = prepareRewrite(state, selection, instruction)
+      const prepared = prepareRewrite(state, selection, instruction, includePage)
       setThinking(true)
       const changes = await ports.ai.rewrite(prepared.request)
       if (id !== requestId.current) return
@@ -131,7 +135,7 @@ export function Editor({ initial, saved, ports, theme, changeTheme, onHome }: Pr
     } catch (e) {
       if (id === requestId.current) fail(e)
     } finally {
-      if (id === requestId.current) setThinking(false)
+      if (id === requestId.current) { waiting.current = false; setThinking(false) }
     }
   }
 
@@ -143,7 +147,7 @@ export function Editor({ initial, saved, ports, theme, changeTheme, onHome }: Pr
 
   function accept() {
     if (!review || !proposal || !preview?.ok) return
-    const label = '第 ' + (page + 1) + ' 页 · AI 改写 ' + proposal.changes.length + ' 项'
+    const label = '第 ' + (page + 1) + ' 页 · ' + (review.manual ? '修改文字' : 'AI 改写 ' + proposal.changes.length + ' 项')
     const result = evaluate(state, proposal, () => edits.apply(state, proposal, label))
     if (!result.ok) return fail(new Error(result.reason))
     const remaining = review.rows.filter(row => !row.checked)
@@ -166,7 +170,17 @@ export function Editor({ initial, saved, ports, theme, changeTheme, onHome }: Pr
       const scope = authorize(state, selection, field)
       const changes = [{ grantId: scope.grants[0].id, value }]
       const label = '第 ' + (page + 1) + ' 页 · 修改' + fieldNames[field]
-      applyResult(edits.apply(state, { scope, changes }, label), '已修改' + fieldNames[field] + '。')
+      const result = edits.apply(state, { scope, changes }, label)
+      if (!result.ok && result.code === 'mixed-format' && field === 'text' && typeof value === 'string') {
+        const shape = objectAt(state, selection[0])
+        if (shape?.kind !== 'text') return
+        setAfter(true)
+        setReview({ scope, manual: true, rows: [{
+          grantId: scope.grants[0].id, before: selectionText(shape, selection[0]), value, checked: true,
+        }] })
+        return
+      }
+      applyResult(result, '已修改' + fieldNames[field] + '。')
       // Range offsets are invalid after replacing text. Whole-object controls can remain selected.
       if (!selection[0].range) setSelection(selection)
     } catch (e) { fail(e) }
@@ -279,6 +293,10 @@ export function Editor({ initial, saved, ports, theme, changeTheme, onHome }: Pr
           <div className={s.tools}>
             <button className={s.icon} title="切换页面列表" aria-label="切换页面列表"
               aria-pressed={showPages} onClick={() => setShowPages(!showPages)}><PanelLeft /></button>
+            {canRewrite && <button className={s.primary} title="Ctrl/⌘ + K" onClick={() => select(selection, true)}>
+              <Sparkles />{selection.length > 1 ? '改写 ' + selection.length + ' 处选区'
+                : selection[0].range ? '改写所选文字' : '改写整个文本框'}
+            </button>}
             {theme && !revision && dirty && !selection.length && !review && <button className={s.outline}
               title="编辑或保存前可切换主题，无需再次生成" disabled={!!busy}
               onClick={() => { try { changeTheme(theme === 'light' ? 'dark' : 'light') } catch (e) { fail(e) } }}>
@@ -294,7 +312,7 @@ export function Editor({ initial, saved, ports, theme, changeTheme, onHome }: Pr
           <div className={s.stage}>
             <div className={s.frame} inert={!!review}
               style={{ aspectRatio: deck.width / deck.height, width: 'min(100cqw, ' + (100 * deck.width / deck.height) + 'cqh)' }}>
-              <SlideCanvas width={deck.width} height={deck.height} slide={display}
+              <SlideCanvas externalToolbar width={deck.width} height={deck.height} slide={display}
                 selection={review ? [] : selection} locks={state.locks} onSelect={select}
                 onRequestAI={next => select(next, true)} onOverflow={onOverflow} />
             </div>
@@ -308,6 +326,7 @@ export function Editor({ initial, saved, ports, theme, changeTheme, onHome }: Pr
         </div>
         <aside ref={inspector} tabIndex={-1} className={s.inspector} aria-label="编辑与审阅">
           {review ? <ReviewPane state={state} review={review} update={updateReview} apply={accept}
+            mixed={!!(preview && !preview.ok && preview.code === 'mixed-format')}
             reason={preview && !preview.ok ? preview.reason : undefined}
             recheck={() => { try { updateReview(reconfirm(state, review)) } catch (e) { fail(e) } }} />
             : <Inspector {...{ state, slide, selection, tab, setTab, focus, thinking, instruction,

@@ -20,7 +20,7 @@ export type Shape = Box & {
   | { kind: 'text'; paragraphs: Paragraph[]; font: Font; align: Align;
       padding?: [number, number, number, number]; vertical?: 'top' | 'middle' | 'bottom' }
   | { kind: 'rect' | 'ellipse' }
-  | { kind: 'readonly'; reason: string; previewDataUrl?: string }
+  | { kind: 'readonly'; reason: string; previewDataUrl?: string; previewKind?: 'generated-table' }
 )
 export type Slide = { id: string; background: string; shapes: Shape[] }
 export type Deck = { title: string; width: number; height: number; slides: Slide[]; warnings: string[] }
@@ -38,7 +38,7 @@ export type Target = { slideId: string; shapeId: string }
 export type Selection = Target & { range?: { start: number; end: number } }
 export type Lock = Target & { kind: 'all' | 'content' | 'style' | 'position' }
   | (Target & { kind: 'literal'; value: string })
-export type Grant = { id: string; target: Selection; field: Field }
+export type Grant = { id: string; target: Selection; field: Field; formatPolicy?: 'useFirstRun' }
 export type Scope = { revision: number; grants: Grant[] }
 export type Change = { grantId: string; value: string | number | boolean }
 export type Proposal = { scope: Scope; changes: Change[] }
@@ -48,7 +48,7 @@ export type HistoryEntry = {
   inverse: unknown
 }
 export type EditState = { deck: Deck; revision: number; locks: Lock[]; history: HistoryEntry[] }
-export type EditResult = { ok: true; state: EditState } | { ok: false; reason: string }
+export type EditResult = { ok: true; state: EditState } | { ok: false; reason: string; code?: 'mixed-format' }
 export interface EditPort {
   preview(state: EditState, proposal: Proposal): EditResult
   apply(state: EditState, proposal: Proposal, label: string): EditResult
@@ -62,6 +62,7 @@ export type CanvasProps = FrameProps & {
   selection: Selection[]; locks: Lock[]
   onSelect(next: Selection[]): void
   onRequestAI(next: Selection[]): void
+  externalToolbar?: boolean
   onOverflow?(shapeIds: string[]): void
 }
 export type CanvasPort = {

@@ -1,4 +1,5 @@
 import type { Align, Field, Font, Run, Shape, Slide } from '../contracts'
+import { canSetColor } from './styles'
 import { drawingNS, escapeText, parseXml, Patches, type Xml } from './xml'
 
 type Text = Extract<Shape, { kind: 'text' }>
@@ -73,10 +74,44 @@ function setFont(edits: Patches, run: Xml, before: Font, after: Font, permit: Pe
   }
 }
 
+// A confirmed useFirstRun change may move text between runs with different
+// size, boldness or simple foreground color. Compare everything else, including
+// unmodeled attributes and child markup (italics, links, scripts, effects).
+function protectedMarkup(raw: string, run: Xml) {
+  const props = run.child('a:rPr')
+  const attrs = (node?: Xml) => Array.from(node?.attributes ?? []).flatMap(([name, attr]) =>
+    node === props && (name === 'sz' || name === 'b') ? [] : [[name, attr.value]])
+  const markup = (node: Xml) => raw.slice(node.start, node.end)
+  const others = run.children.filter(n => n !== props && n.name !== 'a:t')
+  const keep = props?.children.filter(n => n.name !== 'a:solidFill' || !canSetColor(props))
+  return JSON.stringify([attrs(run), attrs(run.one('a:t')), attrs(props), others.map(markup), keep?.map(markup) ?? []])
+}
+
+function confirmedBoundaries(raw: string, nodes: Xml[], shape: Text, paragraph: number) {
+  const boundaries = new Set<number>()
+  const records = shape.source?.slidePatchRunConsent
+  if (!records) return boundaries
+  check(typeof records === 'object' && !Array.isArray(records))
+  for (const record of Object.values(records)) {
+    check(Array.isArray(record) && record.length >= 3 && record.every(Number.isSafeInteger))
+    const [p, first, ...rest] = record
+    if (p !== paragraph) continue
+    check(first >= 0 && first < nodes.length)
+    const signature = protectedMarkup(raw, nodes[first])
+    let previous = first
+    for (const i of rest) {
+      check(i > previous && i < nodes.length && protectedMarkup(raw, nodes[i]) === signature, mixed)
+      if (i === previous + 1) boundaries.add(i)
+      previous = i
+    }
+  }
+  return boundaries
+}
+
 // Plain runs with identical markup are sometimes coalesced during editing.
 // Preserve all original elements, including empty ones. If a boundary would
 // erase information outside the shared Font model (links, italic, etc.), stop.
-function mappedRuns(raw: string, nodes: Xml[], before: Run[], after: Run[]): Run[] {
+function mappedRuns(raw: string, nodes: Xml[], before: Run[], after: Run[], approved: Set<number>): Run[] {
   const markup = (i: number) => {
     const run = nodes[i]
     const text = run.one('a:t')
@@ -85,7 +120,7 @@ function mappedRuns(raw: string, nodes: Xml[], before: Run[], after: Run[]): Run
   if (before.length === after.length) {
     for (let i = 1; i < before.length; i++) {
       if (before[i].text !== after[i].text && before[i - 1].text !== after[i - 1].text
-        && (!after[i].text || !after[i - 1].text)) check(markup(i) === markup(i - 1), mixed)
+        && (!after[i].text || !after[i - 1].text)) check(approved.has(i) || markup(i) === markup(i - 1), mixed)
     }
     return after
   }
@@ -119,7 +154,7 @@ function updateText(edits: Patches, raw: string, node: Xml, base: Text, next: Te
       else edits.insert(p, drawing(p, 'pPr', ' algn="' + value + '"'), p.openEnd)
     }
     const runs = p.all('a:r')
-    const mapped = mappedRuns(raw, runs, before.runs, after.runs)
+    const mapped = mappedRuns(raw, runs, before.runs, after.runs, confirmedBoundaries(raw, runs, next, pi))
     for (const [ri, run] of runs.entries()) {
       const prev = before.runs[ri]
       const curr = mapped[ri]

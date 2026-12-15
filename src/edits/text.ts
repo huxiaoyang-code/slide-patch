@@ -1,5 +1,5 @@
 import type { Lock, Shape, Target } from '../contracts'
-import { authorize, check, type Permission, validateValue } from './guards'
+import { authorize, check, MixedFormat, type Permission, validateValue } from './guards'
 
 export type TextShape = Extract<Shape, { kind: 'text' }>
 export type Span = { start: number; end: number }
@@ -99,8 +99,8 @@ export function replacements(shape: TextShape, grant: Permission, span: Span,
     }
     const formatting = differences(shape, group.paragraph, group.slices)
     if (before === after && !formatting.length) return
-    check(!formatting.length || grant.formatPolicy === 'useFirstRun',
-      '选区包含多种格式，请缩小范围或确认统一为行内首段文字格式。')
+    if (formatting.length && grant.formatPolicy !== 'useFirstRun')
+      throw new MixedFormat('选区包含多种格式，请缩小范围或确认统一为行内首段文字格式。')
     for (const field of formatting) authorize(shape, field, locks)
     result.push({ slideId, shapeId, field: 'text', ...group, before, after, formatting })
   })

@@ -4,7 +4,10 @@ let connection: Promise<AnnaAppRuntime> | undefined
 
 async function loadBridge() {
   // The host serves its matching SDK, including in the local Anna harness.
-  const sdkPath = '/static/anna-apps/_sdk/latest/index.js'
+  const fallback = '/static/anna-apps/_sdk/latest/index.js'
+  const url = new URL(new URLSearchParams(location.search).get('sdk') || fallback, location.href)
+  const sdkPath = url.origin === location.origin && url.pathname.startsWith('/static/anna-apps/_sdk/')
+    ? url.href : fallback
   const sdk: typeof import('@anna-ai/app-runtime') = await import(/* @vite-ignore */ sdkPath)
   return sdk.AnnaAppRuntime.connect()
 }

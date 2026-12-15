@@ -15,7 +15,8 @@
     "dev:staging": "anna-app dev --slug slide-patch --llm-account https://staging.anna.partners --storage aps",
     "validate": "anna-app validate --strict",
     "test": "vitest run",
-    "smoke": "node scripts/smoke.mjs"
+    "smoke": "node scripts/smoke.mjs",
+    "test:integration": "npm run build && node tests/integration/app.mjs"
   },
   "dependencies": {
     "@anna-ai/app-runtime": "0.34.0",

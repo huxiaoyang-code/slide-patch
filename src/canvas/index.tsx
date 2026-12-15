@@ -75,7 +75,7 @@ function Canvas(props: CanvasProps) {
       })}
     </Stage>
     {error && <div className={css.error} role="status">{error}</div>}
-    {!drag && !error && active && <div className={css.tools} style={placement}>
+    {!props.externalToolbar && !drag && !error && active && <div className={css.tools} style={placement}>
       {issue ? <span className={css.note} role="status" title={issue}>{issue}</span>
         : <button type="button" className={css.action} onClick={request} title={action + ' (Ctrl/⌘ + K)'}>
           <Sparkles size={14} aria-hidden />{action}

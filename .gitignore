@@ -15,6 +15,7 @@ test-results/
 playwright-report/
 tmp/
 *.pptx
+!fixtures/external-20.pptx
 *.pptm
 *.pem
 *.key

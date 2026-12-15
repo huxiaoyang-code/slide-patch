@@ -280,3 +280,10 @@
   .light, .dark { width: 46px; }
 }
 @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
+
+.tools .primary { flex: none; padding: 0 10px; font-size: 13px; }
+.decisions > .outline { margin-bottom: 12px; width: 100%; }
+@media (max-width: 800px) {
+  .tools .ghost { font-size: 12px; padding: 0; }
+  .tools .primary { font-size: 12px; padding: 0 7px; }
+}

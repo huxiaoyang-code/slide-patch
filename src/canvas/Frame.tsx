@@ -60,7 +60,12 @@ function Content({ shape, ...marks }: Markers & { shape: Shape }) {
   if (shape.kind === 'text') return <Text shape={shape} {...marks} />
   if (shape.kind !== 'readonly') return null
   // Never let an imported preview initiate external requests.
-  if (shape.previewDataUrl && /^data:image\/(?:png|jpeg|gif|webp|bmp);base64,/i.test(shape.previewDataUrl)) {
+  const bitmap = /^data:image\/(?:png|jpeg|gif|webp|bmp);base64,/i
+  // Only the PPTX reader's locally drawn cell grid can use SVG. Imported SVGs
+  // are never marked as generated tables or inserted into the document.
+  const table = shape.previewKind === 'generated-table' &&
+    shape.previewDataUrl?.startsWith('data:image/svg+xml;base64,')
+  if (shape.previewDataUrl && (bitmap.test(shape.previewDataUrl) || table)) {
     return <img className={css.image} src={shape.previewDataUrl} alt={shape.name} draggable={false} />
   }
   return <div className={css.placeholder}>{shape.name}</div>

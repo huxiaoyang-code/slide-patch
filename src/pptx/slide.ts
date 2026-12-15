@@ -65,7 +65,12 @@ async function readShape(node: Xml, id: string, validId: boolean, context: Conte
   if (node.name === 'p:graphicFrame') {
     const data = node.child('a:graphic')?.child('a:graphicData')
     const table = data?.child('a:tbl')
-    if (table) return readonly('表格只读，预览样式以原文件为准。', tablePreview(table))
+    if (table) {
+      const preview = tablePreview(table)
+      const shape = readonly('表格只读，预览样式以原文件为准。', preview)
+      if (preview && shape.kind === 'readonly') shape.previewKind = 'generated-table'
+      return shape
+    }
     return readonly('图表、SmartArt 或嵌入对象只读，原件保留。')
   }
   if (node.name !== 'p:sp') return readonly('组合或特殊对象只读，原件保留。')

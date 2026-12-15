@@ -2,7 +2,9 @@
 
 SlidePatch 是一款面向 Anna 的演示文稿编辑器，目标是让用户创建 PPTX，或在别人给出的初稿上选中一句、一个文本框或一组对象，逐项审阅 AI 修改。
 
-**当前版本为开发环境基线。** 启动页验证宿主 SDK 握手。编辑器和 AI 生成流程尚在开发中。
+可以从主题或材料生成 5–10 页演示，也可导入 PPTX 或打开内置的试点周报示例。选中文字后按 Ctrl+K，核对范围和锁定项，再输入要求。默认仅发送选区，勾选「附带同页上下文」才会附上最多 600 个 UTF-16 代码单元的同页文字。模型无法决定页码、对象或样式。
+
+导出始终另存。导入稿按原始部件定位修改，新建稿输出原生文字和基本图形。只读表格的预览由本应用绘制。点击「保存草稿」时将原件、锁和撤销记录保存在当前浏览器的 IndexedDB。线上通过 Anna 存储隔离账号标识，清理网站数据会删除本机草稿。浏览器、域名或本机开发端口改变后，原草稿可能不可见。重要文稿请另存 PPTX。
 
 ## 开发
 
@@ -22,11 +24,23 @@ npm run dev
 
 | 命令 | 作用 |
 | --- | --- |
-| `npm run dev` | 禁用模型，使用内存存储 |
-| `npm run dev:mock` | 读取 `fixtures/replies.jsonl` 重放测试响应 |
+| `npm run dev` | 禁用模型，试用示例、手改、保存及导出可用 |
+| `npm run dev:mock` | 只用于重放 SDK 握手测试响应，业务回归请运行下方集成测试 |
 | `npm run smoke` | 在临时端口启动模拟宿主，用无界面 Chrome 检查 iframe、SDK、草稿往返与模拟响应，结束后关闭 |
-| `npm test` | 验证 PPTX 可编辑文字、Unicode 读写与模拟数据格式 |
+| `npm test` | 运行各模块与跨模块回归 |
 | `npm run validate` | 使用 Anna 严格校验已构建的应用包 |
+
+## 离线端到端联调
+
+```sh
+npm run test:integration
+python -B fixtures/fixture.py --check tmp/integration/offline/edited.pptx
+node tests/integration/drafts.browser.mjs
+```
+
+第一条命令构建真实应用，通过 Anna CLI 在临时端口启动浏览器宿主。模拟模型回复，执行 [20 页样稿](fixtures/external-20.pptx) 导入、表格预览、锁住 80%、真实拖选、拒绝越界、确认改写、撤销重做、刷新恢复、下载、混合格式审阅、生成 5 页和切主题。仅离线模式为静态回复固定一次授权 ID，真实请求使用随机 ID。第二条命令独立比较 76 个 ZIP 部件及目标页 XML，仅需 Python 标准库。第三条命令覆盖草稿保存异常回滚和隔离。
+
+[模块接口](src/contracts/README.md) · [导入与保真限制](src/pptx/README.md) · [选区保护](src/edits/README.md)
 
 ## Staging
 
@@ -38,6 +52,6 @@ npm run anna -- apps list --account https://staging.anna.partners
 npm run dev:staging
 ```
 
-真实模式会连接 staging 存储，模型请求会计费。禁止将令牌、个人文稿和本地 `.anna/` 目录提交至仓库。打包使用相对静态资源路径，SDK 从宿主加载。应用不要求额外的本机 Executa 插件。
+开发宿主可桥接 staging。模型请求会计费。要复现真实流程，完成构建后分别执行 `node tests/integration/app.mjs staging-rewrite` 与 `node tests/integration/app.mjs staging-generate`，每项发起一次模型请求。生成内容与响应时间会变化。禁止将令牌、个人文稿和本地 `.anna/` 目录提交至仓库。打包使用相对静态资源路径，SDK 从宿主加载。应用不要求额外的本机 Executa 插件。
 
 [Anna 开发文档](https://staging.anna.partners/developers) · [UI SDK](https://staging.anna.partners/developers/apps/app-ui-sdk.md) · [发布说明](https://staging.anna.partners/developers/apps/app-publish.md)

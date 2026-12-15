@@ -1,20 +1,7 @@
 import type { Box } from '../contracts'
 import { box, type Page } from './page'
 
-function progress(p: Page, value: string, area: Box) {
-  const raw = value.trim()
-  if (!/^\d+(?:\.\d+)?\s*[%％]$/.test(raw)) return
-  const percent = Number(raw.slice(0, -1))
-  const label = p.plan.items[0].label.trim()
-  const share = /(?:进度|占比|完成率|覆盖率|\b(?:progress|share|completion|coverage)(?: rate)?)$/i
-  const change = /同比|环比|增[长减幅]|降[低幅]|变化|变动|\b(?:change|growth|delta|increase|decrease)\b/i
-  if (percent > 100 || !share.test(label) || change.test(label)) return
-  const done = area.w * percent / 100
-  if (done < area.w) p.graphic('track', '进度条底色', area, p.colors.pale)
-  if (done > 0) p.graphic('progress', '完成比例', { ...area, w: done }, p.colors.accent)
-}
-
-function spotlight(p: Page, area: Box, value: string) {
+function spotlight(p: Page, area: Box) {
   const { x, y, w, h } = area
   const color = p.colors.accent
   if (p.dark) {
@@ -30,14 +17,13 @@ function spotlight(p: Page, area: Box, value: string) {
     p.item(0, 'value', box(x, y, 400, h - 38), 136, { color, single: true })
     p.item(0, 'label', box(x + 424, y, w - 424, center - y - 12), 32, { vertical: 'bottom' })
     p.item(0, 'detail', box(x + 424, center, w - 424, h - (center - y) - 32), 23, { vertical: 'top' })
-    progress(p, value, box(x, y + h - 16, w, 10))
   }
 }
 
 export function metrics(p: Page, { x, y, w, h }: Box) {
   const n = p.plan.items.length
   const value = p.plan.items[0]?.value
-  if (n === 1 && value?.trim()) return spotlight(p, box(x, y, w, h), value)
+  if (n === 1 && value?.trim()) return spotlight(p, box(x, y, w, h))
   const gap = 36
   const width = (w - gap * (n - 1)) / n
   const valueH = Math.floor(h * 0.36)

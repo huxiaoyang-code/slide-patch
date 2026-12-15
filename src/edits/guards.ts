@@ -2,6 +2,7 @@ import { z } from 'zod'
 import type { Deck, Field, Lock, Shape, Target } from '../contracts'
 
 export class EditFailure extends Error {}
+export class MixedFormat extends EditFailure {}
 
 export function check(condition: unknown, reason: string): asserts condition {
   if (!condition) throw new EditFailure(reason)

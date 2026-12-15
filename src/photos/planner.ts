@@ -1,16 +1,18 @@
-import type { LayoutPort, PhotoSource, Plan, SlidePhoto, ThemeId } from '../contracts'
+import type { LayoutPort, PhotoGuide, PhotoSource, Plan, SlidePhoto, ThemeId } from '../contracts'
 
 export type Placement = {
   id: string
   label: string
   page: string
+  auto?: boolean
+  description?: string
   photo: SlidePhoto
   source?: Omit<PhotoSource, 'page'>
 }
 export const maxPhotos = 12
 
 export function firstAvailable(items: Placement[]) {
-  const used = new Set(items.map(item => Number(item.page)))
+  const used = new Set(items.filter(item => !item.auto).map(item => Number(item.page)))
   let i = 1
   while (used.has(i)) i++
   return String(i)
@@ -18,14 +20,32 @@ export function firstAvailable(items: Placement[]) {
 
 export function placementIssue(items: Placement[], count: number) {
   const pages = new Set<number>()
-  for (const item of items) {
+  for (const [index, item] of items.entries()) {
+    if (item.auto) {
+      if (!item.description?.trim()) return '请为配图 ' + (index + 1) + ' 填写图片说明，或改用指定页码。'
+      continue
+    }
     const page = Number(item.page)
     if (!/^\d+$/.test(item.page) || !Number.isSafeInteger(page) || page < 1 || page > count)
       return '配图页码需在第 1 至 ' + count + ' 页之间。请修改页码或增加总页数。'
     if (pages.has(page)) return '第 ' + page + ' 页选了多张图片，每页可放一张。请调整页码。'
     pages.add(page)
   }
+  if (pages.size >= count && items.some(i => i.auto)) return '每页已有指定配图，请留出至少一页供 AI 配图。'
   return ''
+}
+
+const photoId = (index: number) => 'img' + (index + 1)
+
+// Stable within this submission. Do not copy labels (often filenames), source
+// titles, URLs, asset UUIDs or image data from the local placement list.
+export function photoGuide(items: Placement[]): PhotoGuide | undefined {
+  const guide: PhotoGuide = { choices: [], fixedPages: [] }
+  for (const [index, item] of items.entries()) {
+    if (item.auto) guide.choices.push({ id: photoId(index), description: item.description?.trim() ?? '' })
+    else guide.fixedPages.push(Number(item.page))
+  }
+  return guide.choices.length ? guide : undefined
 }
 
 // Attach only to the final ordered plan. Never pass bytes, names, search
@@ -35,15 +55,26 @@ export function illustratedDeck(port: LayoutPort, plan: Plan, theme: ThemeId, it
   const pages = plan.pages.slice()
   const credits: PhotoSource[] = []
   const missing: number[] = []
-  for (const item of items) {
-    const page = Number(item.page)
-    if (!pages[page - 1]) { missing.push(page); continue }
+  const unused: number[] = []
+  const fixed = new Set(items.filter(item => !item.auto).map(item => Number(item.page)))
+  for (const [index, item] of items.entries()) {
+    // Filtering or resuming may change the page number. Only manual pictures
+    // target an absolute position. AI choices follow the surviving page.
+    const page = item.auto
+      ? pages.findIndex((p, i) => p.photoId === photoId(index) && !fixed.has(i + 1)) + 1
+      : Number(item.page)
+    if (!pages[page - 1]) {
+      if (item.auto) unused.push(index + 1)
+      else missing.push(page)
+      continue
+    }
     pages[page - 1] = { ...pages[page - 1], photo: item.photo }
     if (item.source) credits.push({ page, ...item.source })
   }
   const deck = port.layout({ ...plan, pages }, theme)
   if (credits.length) deck.photoSources = credits
   if (missing.length) deck.warnings.push('本次仅使用部分页面，未放入第 ' + missing.join('、') + ' 页的配图。')
+  if (unused.length) deck.warnings.push('配图 ' + unused.join('、') + ' 未匹配到可用页面，已保留原有文字和指定配图。')
   return deck
 }
 

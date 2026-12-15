@@ -39,7 +39,9 @@ export async function rewrite(ask: Ask, request: RewriteRequest) {
     grantId, text, protectedLiterals: [...new Set(protectedLiterals)].filter(literal => text.includes(literal)),
   }))
   const maxTokens = Math.min(4_096, 256 + length * 2 + selected.length * 64)
-  const result = await ask(prompt, { instruction, context: context || undefined, targets: selected }, maxTokens)
+  const result = await ask(prompt, { instruction, context: context || undefined, targets: selected }, maxTokens, {
+    thinking: false, temperature: 0.2,
+  })
   const parsed = changes.safeParse(result)
   if (!parsed.success) throw new Error('改写建议格式异常，只接受选区标识和替换文字。整批建议已拒绝。')
 

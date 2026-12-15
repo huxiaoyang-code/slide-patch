@@ -1,6 +1,7 @@
 import type { Complete, Usage } from '../contracts'
 
-export type Ask = (systemPrompt: string, input: object, maxTokens: number) => Promise<unknown>
+type Sampling = Pick<Parameters<Complete>[0], 'temperature' | 'thinking'>
+export type Ask = (systemPrompt: string, input: object, maxTokens: number, sampling?: Sampling) => Promise<unknown>
 
 function record(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' ? value as Record<string, unknown> : {}
@@ -82,12 +83,12 @@ function readResult(reply: Record<string, unknown>): unknown {
 export function createCompletion(complete: Complete, onUsage?: (usage: Usage) => void): Ask {
   const pending = new Map<string, Promise<unknown>>()
 
-  async function invoke(systemPrompt: string, content: string, maxTokens: number) {
+  async function invoke(systemPrompt: string, content: string, maxTokens: number, sampling?: Sampling) {
     let reply
     try {
       reply = record(await complete({
         systemPrompt, messages: [{ role: 'user', content }], maxTokens,
-        thinking: false, temperature: 0.2,
+        ...sampling,
       }))
     } catch (error) {
       throw hostError(error)
@@ -101,13 +102,13 @@ export function createCompletion(complete: Complete, onUsage?: (usage: Usage) =>
     return readResult(reply)
   }
 
-  return (systemPrompt, input, maxTokens) => {
+  return (systemPrompt, input, maxTokens, sampling) => {
     const content = JSON.stringify(input)
     if (content.length > 24_000) throw new Error('请求数据过长，请精简材料或分批选择文字。')
-    const key = systemPrompt + '\n' + content
+    const key = JSON.stringify([systemPrompt, content, maxTokens, sampling])
     const current = pending.get(key)
     if (current) return current
-    const result = invoke(systemPrompt, content, maxTokens).finally(() => pending.delete(key))
+    const result = invoke(systemPrompt, content, maxTokens, sampling).finally(() => pending.delete(key))
     pending.set(key, result)
     return result
   }

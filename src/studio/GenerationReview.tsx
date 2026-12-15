@@ -30,7 +30,7 @@ export function GenerationReview({ checkpoint, resume, open, reset }: Props) {
   return <section className={s.generationReview} aria-label="已生成的页面">
     <h2>已生成 {pages.length} 页，目标 {target} 页</h2>
     <p>进度只保留在当前页面。刷新前请先进入编辑器保存草稿。</p>
-    {!!checkpoint.photos.length && <p>按最终顺序插入配图。若仅使用部分页面，超出页数的图片会跳过。</p>}
+    {!!checkpoint.photos.length && <p>指定页码按最终顺序计算，AI 配图跟随保留的内容页。已指定的页码优先。</p>}
     {overflow ? <>
       <p>取消勾选多出的 {-missing} 页，或保留全部内容。无需再次调用 AI。</p>
       <div className={s.pageChoices}>

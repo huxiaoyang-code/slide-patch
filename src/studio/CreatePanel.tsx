@@ -1,7 +1,7 @@
 import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, FileText, FolderOpen, Files, ShieldCheck, Search, Sparkles, X } from 'lucide-react'
 import { imageFormats, PhotoPanel, usePhotos } from './Photos'
-import { imageRequest, type Placement } from '../photos/planner'
+import { imageRequest, photoGuide, type Placement } from '../photos/planner'
 import { ColorPicker, useColors } from './Colors'
 import { batchCount, callsPerRun } from '../ai/batches'
 import type { GenerateRequest, ThemeId, PhotoPort } from '../contracts'
@@ -89,9 +89,10 @@ export function CreatePanel({ busy, back, generate, port }: Props) {
   }
   function submit() {
     if (!ready || active && sources.length !== selected.length) return
+    const guide = photoGuide(photos.items)
     generate({
       material: material.trim(), audience: audience.trim() || '根据演示要求与内容判断合适的听众',
-      pageCount, ...(active ? { sources } : {}),
+      pageCount, ...(active ? { sources } : {}), ...(guide ? { photoGuide: guide } : {}),
     }, colors.theme, photos.items)
   }
 
@@ -182,7 +183,7 @@ export function CreatePanel({ busy, back, generate, port }: Props) {
         </div>
         <ColorPicker choice={colors} creating />
         {wantsPhoto && <>
-          <small>你提到了配图。请先{port && '搜索选图或'}添加本地图片，指定每张图放在哪一页。</small>
+          <small>你提到了配图。请先{port && '搜索选图或'}添加本地图片，可以指定页码，也可以填图片说明让 AI 配页。</small>
           {port && <button type="button" className={s.primary} disabled={photos.busy} onClick={() => setShow(true)}>
             <Search />搜索并选择图片</button>}
         </>}

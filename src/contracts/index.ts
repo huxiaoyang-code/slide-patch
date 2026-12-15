@@ -80,13 +80,18 @@ export type CanvasPort = {
 // 04 → 05 · data before layout. A metric is sourced from user material.
 export type PageKind = 'cover' | 'points' | 'comparison' | 'metrics' | 'timeline' | 'summary'
 export type PageItem = { label: string; detail: string; value?: string }
-// Photos are assigned only after text generation, never serialized into an AI request.
+// Only the approved descriptions and temporary IDs travel to the model.
+export type PhotoGuide = {
+  choices: { id: string; description: string }[]
+  fixedPages: number[]
+}
+// Binary photos are attached locally after the user settles the final page order.
 export type SlidePhoto = { dataUrl: string; width: number; height: number }
-export type PagePlan = { kind: PageKind; title: string; subtitle?: string; items: PageItem[]; photo?: SlidePhoto }
+export type PagePlan = { kind: PageKind; title: string; subtitle?: string; items: PageItem[]; photoId?: string; photo?: SlidePhoto }
 export type Plan = { title: string; pages: PagePlan[] }
 export type GenerateRequest = {
   // With sources, material is the brief. Only the selected text excerpts supply facts.
-  material: string; audience: string; pageCount: number; sources?: string[]
+  material: string; audience: string; pageCount: number; sources?: string[]; photoGuide?: PhotoGuide
 }
 // Client-only controls. Never include signals, callbacks or full drafts in model requests.
 export type GenerateControls = {

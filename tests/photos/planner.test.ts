@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { layout } from '../../src/layout'
-import { firstAvailable, illustratedDeck, imageRequest, placementIssue, type Placement } from '../../src/photos/planner'
+import { firstAvailable, illustratedDeck, imageRequest, photoGuide, placementIssue, type Placement } from '../../src/photos/planner'
 import { samplePlan } from '../shared/sample'
 import { jpeg, png } from './fixtures'
 
@@ -73,4 +73,42 @@ test('partial generation warns about skipped photos and records only included cr
   expect(deck.slides[1].shapes).toContainEqual(expect.objectContaining({ previewDataUrl: jpeg }))
   expect(deck.photoSources).toBeUndefined()
   expect(deck.warnings.join(' ')).toContain('第 4、6 页')
+})
+
+test('只有勾选 AI 配页才发送说明，取消勾选时不带出先前填写的内容', () => {
+  const manual = { ...local('01'), description: '不发送' }
+  const auto = { ...online('2'), auto: true, description: '  湖上游船  ' }
+  expect(photoGuide([manual])).toBeUndefined()
+  expect(photoGuide([manual, auto])).toEqual({
+    choices: [{ id: 'img2', description: '湖上游船' }], fixedPages: [1],
+  })
+  expect(photoGuide([manual, { ...auto, auto: false }])).toBeUndefined()
+  expect(placementIssue([manual, auto], 1)).toContain('留出')
+  expect(placementIssue([{ ...auto, description: ' ' }], 2)).toContain('图片说明')
+  expect(placementIssue([manual, auto], 2)).toBe('')
+  expect(firstAvailable([manual, auto])).toBe('2')
+})
+
+test('删去其他页后，自动图片跟随对应内容，来源页码按最终顺序记录', () => {
+  const plan = samplePlan()
+  plan.pages[3].photoId = 'img2'
+  plan.pages.splice(1, 1)
+  const items = [local('1'), { ...online('2'), auto: true, description: '进度' }]
+  const deck = illustratedDeck({ layout }, plan, 'light', items)
+  expect(deck.photoSources).toEqual([{ ...source, page: 3 }])
+  expect(deck.slides[0].shapes).toContainEqual(expect.objectContaining({ previewDataUrl: jpeg }))
+  expect(deck.slides[2].shapes).toContainEqual(expect.objectContaining({ previewDataUrl: png }))
+  expect(plan.pages[2].photo).toBeUndefined()
+  expect(JSON.stringify(deck)).not.toMatch(/img2|private-file/)
+})
+
+test('页码冲突时手动优先，未匹配的图在文稿详情提示，不会错配或丢失正文', () => {
+  const plan = samplePlan()
+  plan.pages[1].photoId = 'img1'
+  const items = [{ ...online('1'), auto: true, description: '进度' }, local('2')]
+  const deck = illustratedDeck({ layout }, plan, 'light', items)
+  expect(deck.photoSources).toBeUndefined()
+  expect(deck.slides[1].shapes).toContainEqual(expect.objectContaining({ previewDataUrl: jpeg }))
+  expect(JSON.stringify(deck)).toContain(plan.pages[1].items[0].detail)
+  expect(deck.warnings.join(' ')).toContain('配图 1 未匹配')
 })

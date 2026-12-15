@@ -160,6 +160,9 @@ export function PhotoPanel({ port, photos, hint, show, toggle }: Props) {
   const pick = useRef<HTMLInputElement>(null)
   const [selected, setSelected] = useState('')
   const { items, folder, room, busy } = photos
+  function update(item: Placement, fields: Partial<Placement>) {
+    photos.setItems(list => list.map(other => item.id === other.id ? { ...other, ...fields } : other))
+  }
   const file = folder.find(f => labelOf(f) === selected) ?? folder[0]
   return <section className={c.panel} aria-label="演示配图">
     <div className={c.line}>
@@ -177,7 +180,7 @@ export function PhotoPanel({ port, photos, hint, show, toggle }: Props) {
         e.target.value = ''
         if (files.length) void photos.local(files)
       }} />
-    <small>支持 JPG、PNG、WebP，每张最多 12 MiB。每页 1 张，共 {maxPhotos} 张。图片仅用于排版，文字模型不读图。</small>
+    <small>支持 JPG、PNG、WebP，每张最多 12 MiB。每页 1 张，最多 {maxPhotos} 张。</small>
     {file && <div className={c.fromFolder}>
       <label>文件夹中的图片（{folder.length}）
         <select value={labelOf(file)} onChange={e => setSelected(e.target.value)}>
@@ -191,6 +194,7 @@ export function PhotoPanel({ port, photos, hint, show, toggle }: Props) {
     </div>}
     {busy && <small role="status">正在处理图片…</small>}
     {photos.notice && <small className={c.note}>{photos.notice}</small>}
+    {!!items.length && <small>勾选「AI 配页」后，Anna 会根据图片说明选择页面。仅发送配图说明、临时编号和已占用的页码，原图留在本机。</small>}
     {!!items.length && <div className={c.list}>{items.map((item, i) =>
       <div className={c.photo} key={item.id}>
         <img alt={'配图 ' + (i + 1)} src={item.photo.dataUrl} />
@@ -199,10 +203,19 @@ export function PhotoPanel({ port, photos, hint, show, toggle }: Props) {
           <small>{item.source ? <a href={item.source.url} target="_blank" rel="noreferrer noopener">查看出处 ↗</a> : '本机'}
             {' · ' + item.photo.width + ' × ' + item.photo.height}</small>
         </div>
-        <label>第<input disabled={busy} inputMode="numeric" aria-label={'配图 ' + (i + 1) + ' 页码'} value={item.page}
-          onChange={e => photos.setItems(items.map(other => item === other ? { ...item, page: e.target.value } : other))} />页</label>
+        <div className={c.position}>
+          <label><input type="checkbox" checked={!!item.auto} disabled={busy} aria-label={'配图 ' + (i + 1) + ' AI 配页'}
+            onChange={e => update(item, { auto: e.target.checked })} />AI 配页</label>
+          {!item.auto && <label>第<input disabled={busy} inputMode="numeric" aria-label={'配图 ' + (i + 1) + ' 页码'}
+            className={c.pageNumber} value={item.page} onChange={e => update(item, { page: e.target.value })} />页</label>}
+        </div>
         <button type="button" className={s.icon} disabled={busy} aria-label={'移除配图 ' + (i + 1)}
           onClick={() => photos.setItems(items.filter(other => other !== item))}><X /></button>
+        {item.auto && <label className={c.caption}>图片说明
+          <textarea rows={2} aria-label={'配图 ' + (i + 1) + ' 图片说明'} maxLength={300} required disabled={busy}
+            placeholder="例如，湖心望向岸边的塔和群山" value={item.description ?? ''}
+            onChange={e => update(item, { description: e.target.value })} />
+        </label>}
       </div>)}</div>}
     {photos.issue && <small role="alert" className={c.note}>{photos.issue}</small>}
     {show && port && <ImageSearch port={port} photos={photos} suggested={hint ?? ''} close={() => toggle(false)} />}

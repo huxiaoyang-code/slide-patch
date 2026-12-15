@@ -7,7 +7,7 @@
 .fromFolder { align-items: flex-end; }
 .fromFolder label { min-width: 0; flex: 1; }
 .fromFolder select { padding: 6px 8px; text-overflow: ellipsis; }
-.list { max-height: 222px; overflow: auto; padding: 1px 3px; }
+.list { max-height: 270px; overflow: auto; padding: 1px 3px; }
 .photo {
   display: grid; grid-template-columns: 70px minmax(0, 1fr) auto auto;
   gap: 10px; align-items: center; font-size: 13px; padding: 8px 0;
@@ -18,7 +18,10 @@
   display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .photo label { display: flex; align-items: center; font-weight: 400; gap: 5px; }
-.photo input { width: 52px; padding: 4px; text-align: center; }
+.position { display: grid; gap: 6px; justify-items: start; white-space: nowrap; }
+.photo .pageNumber { width: 42px; padding: 3px; text-align: center; }
+.photo .caption { grid-column: 1 / -1; min-width: 0; white-space: nowrap; gap: 10px; }
+.photo .caption textarea { min-height: 58px; flex: 1; padding: 7px 9px; white-space: pre-wrap; }
 .panel .note { color: #925116; }
 .modal {
   width: min(910px, 94vw); max-height: 92dvh; color: var(--ink); padding: 22px; border-radius: 16px;
@@ -51,6 +54,6 @@
   .search .scope { width: 100%; }
   .search input { flex: 1; }
   .photo img { width: 46px; }
-  .photo input { width: 40px; }
+  .photo .pageNumber { width: 40px; }
   .modal { padding: 14px; }
 }

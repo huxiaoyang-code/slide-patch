@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>SlidePatch · 画布交互验收</title>
+    <style>
+      body { margin: 0; background: #f3f5f9; color: #152946; font: 14px/1.6 system-ui, sans-serif; }
+      main { max-width: 1080px; margin: auto; padding: 20px 24px; }
+      header, nav, section, footer { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+      header { justify-content: space-between; margin-bottom: 20px; }
+      h1 { font-size: 17px; margin: 0; }
+      h1 b { color: #244bbb; margin-right: 14px; }
+      nav { gap: 8px; }
+      nav button { background: white; border: 1px solid #dadfea; width: 72px; padding: 2px;
+        border-radius: 5px; cursor: pointer; }
+      nav button[aria-current="page"] { outline: solid 2px #3865ee; }
+      section { color: #546783; justify-content: space-between; margin-bottom: 9px; }
+      article { box-shadow: 0 3px 16px #1c33581a, 0 0 0 1px #e5e9f0; }
+      footer { padding: 14px 0; align-items: flex-start; }
+      footer > div { flex: 1 1 280px; min-width: 0; }
+      output { display: block; white-space: pre-wrap; overflow-wrap: anywhere; }
+      input { width: 100%; box-sizing: border-box; font: inherit; padding: 6px 10px; border-radius: 6px;
+        border: 1px solid #c9d4e3; }
+      small { color: #475c78; display: block; font-size: 12px; }
+      @media (max-width: 620px) {
+        main { padding: 12px; }
+        section { gap: 4px; font-size: 12px; }
+        nav button { width: 56px; }
+      }
+    </style>
+  </head>
+  <body><div id="root"></div><script type="module" src="./demo.tsx"></script></body>
+</html>

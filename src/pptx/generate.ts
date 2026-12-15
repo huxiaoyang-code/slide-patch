@@ -1,0 +1,109 @@
+import JSZip from 'jszip'
+import PptxGenJS from 'pptxgenjs'
+import type { Deck, Shape } from '../contracts'
+import { escapeText, parseXml, Patches } from './xml'
+
+type TextShape = Extract<Shape, { kind: 'text' }>
+
+function rgb(value: string) {
+  if (!/^#[0-9a-f]{6}$/i.test(value)) throw Error('颜色无效，请使用 #RRGGBB 格式。')
+  return value.slice(1).toUpperCase()
+}
+
+// PptxGenJS escapes text, titles and object names itself. Check for forbidden
+// XML characters before passing it the original, unescaped string.
+function checked(value: string) {
+  escapeText(value)
+  return value
+}
+
+function textRuns(shape: TextShape): PptxGenJS.TextProps[] {
+  const paragraphs = shape.paragraphs.length ? shape.paragraphs : [{ runs: [] }]
+  return paragraphs.flatMap(({ runs, align }) => {
+    const items = runs.length ? runs : [{ text: '' }]
+    return items.flatMap(({ text, style }, index) => {
+      const font = { ...shape.font, ...style }
+      if (!Number.isFinite(font.fontSize) || font.fontSize < 1 || font.fontSize > 4000) {
+        throw Error('字号无效，请检查文本框「' + shape.name + '」。')
+      }
+      // Unlike text and object names, fontFace is interpolated into XML as-is.
+      const fontFace = font.fontFamily && escapeText(font.fontFamily).replaceAll('"', '&quot;')
+      const lines = checked(text).split(/\r\n?|\n/)
+      return lines.map((line, i) => ({
+        text: line,
+        options: {
+          fontFace, fontSize: font.fontSize, bold: font.bold, color: rgb(font.color),
+          align: align ?? shape.align, lang: 'zh-CN',
+          breakLine: i < lines.length - 1 || index === items.length - 1,
+        },
+      }))
+    })
+  })
+}
+
+// PptxGenJS 4.0.1 emits a:pPr before every run. DrawingML only permits one
+// per paragraph. Only touch freshly generated slides with multi-run paragraphs.
+async function normalizeParagraphs(bytes: Uint8Array, paths: string[]) {
+  if (!paths.length) return bytes
+  const zip = await JSZip.loadAsync(bytes)
+  for (const path of paths) {
+    const xml = await zip.file(path)!.async('string')
+    const tree = parseXml(xml).one('p:cSld').one('p:spTree')
+    const patches = new Patches()
+    for (const shape of tree.all('p:sp')) {
+      for (const p of shape.child('p:txBody')?.all('a:p') ?? []) {
+        for (const duplicate of p.all('a:pPr').slice(1)) {
+          patches.replace(duplicate.start, duplicate.end, '')
+        }
+      }
+    }
+    zip.file(path, patches.render(xml))
+  }
+  return zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' })
+}
+
+export async function generatePptx(deck: Deck): Promise<Uint8Array> {
+  if (!deck.slides.length || ![deck.width, deck.height].every(n => Number.isFinite(n) && n > 0)) {
+    throw Error('请检查文稿页数与页面尺寸。')
+  }
+  const pptx = new PptxGenJS()
+  pptx.author = 'SlidePatch'
+  pptx.title = checked(deck.title)
+  pptx.defineLayout({ name: 'SlidePatch', width: deck.width / 72, height: deck.height / 72 })
+  pptx.layout = 'SlidePatch'
+  const multiRunSlides: string[] = []
+  for (const [index, slide] of deck.slides.entries()) {
+    const page = pptx.addSlide()
+    page.background = { color: rgb(slide.background) }
+    let hasRichText = false
+    for (const shape of slide.shapes) {
+      if (shape.kind === 'readonly' || shape.source) {
+        throw Error('缺少原始 PPTX，无法保留导入对象。请重新导入原件。')
+      }
+      const { x, y, w, h, rotation } = shape
+      if (![x, y, w, h, rotation ?? 0].every(Number.isFinite) || w < 0 || h < 0) {
+        throw Error('第 ' + (index + 1) + ' 页存在无效的位置或尺寸。')
+      }
+      const box = {
+        objectName: checked(shape.name), rotate: rotation,
+        x: x / 72, y: y / 72, w: w / 72, h: h / 72,
+        fill: shape.fill === undefined ? undefined : { color: rgb(shape.fill) },
+      }
+      if (shape.kind === 'text') {
+        hasRichText ||= shape.paragraphs.some(p => p.runs.length > 1)
+        const [top, right, bottom, left] = shape.padding ?? [0, 0, 0, 0]
+        page.addText(textRuns(shape), {
+          ...box, isTextBox: true, valign: shape.vertical ?? 'top', fontSize: shape.font.fontSize,
+          // In 4.0.1 text box margins are points in left/right/bottom/top order.
+          margin: [left, right, bottom, top],
+        })
+      } else {
+        page.addShape(shape.kind, box)
+      }
+    }
+    if (hasRichText) multiRunSlides.push('ppt/slides/slide' + (index + 1) + '.xml')
+  }
+  const bytes = await pptx.write({ outputType: 'uint8array', compression: true })
+  if (!(bytes instanceof Uint8Array)) throw Error('未能生成 PPTX 文件，请重试。')
+  return normalizeParagraphs(bytes, multiRunSlides)
+}

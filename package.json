@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22.12" },
+  "engines": { "node": ">=22.13.0" },
   "scripts": {
     "anna": "anna-app",
     "doctor": "anna-app doctor",
@@ -16,12 +16,14 @@
     "validate": "anna-app validate --strict",
     "test": "vitest run",
     "smoke": "node scripts/smoke.mjs",
-    "test:integration": "npm run build && node tests/integration/app.mjs"
+    "test:integration": "npm run build && node tests/integration/app.mjs && node tests/integration/sources.mjs",
+    "test:sources": "node tests/sources/office.browser.mjs && node tests/sources/pdf.browser.mjs && node tests/studio/browser.mjs"
   },
   "dependencies": {
     "@anna-ai/app-runtime": "0.34.0",
     "jszip": "3.10.2",
     "lucide-react": "1.92.0",
+    "pdfjs-dist": "6.5.438",
     "pptxgenjs": "4.0.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",

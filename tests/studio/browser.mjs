@@ -252,6 +252,23 @@ try {
   await expect(btn('切换深色主题')).toHaveCount(0)
   assert.deepEqual(errors, [])
   console.log('PASS manual changes, batch commit, pending rewrite invalidated by undo')
+
+  await home()
+  await page.getByText('AI 新建').click()
+  await page.getByLabel('选择本地资料文件').setInputFiles([
+    { name: '保密名称.txt', mimeType: 'text/plain', buffer: Buffer.from('核对方式\r\n系统自动比对') },
+    { name: '过期资料.md', mimeType: 'text/markdown', buffer: Buffer.from('不能出现在请求中的旧版数据') },
+  ])
+  await page.getByLabel('过期资料.md').uncheck()
+  await page.getByLabel('一句话描述演示要求').fill('分析核对流程')
+  await click('生成 6 页演示文稿')
+  await expect(btn('第 6 页')).toBeVisible()
+  const sent = (await logs()).generates.at(-1)
+  assert.deepEqual(sent, {
+    material: '分析核对流程', audience: '根据演示要求与内容判断合适的听众',
+    pageCount: 6, sources: ['核对方式\n系统自动比对'],
+  })
+  console.log('PASS generation received only the checked text, no file metadata or stale material')
 } finally {
   await browser?.close()
   await server.close()

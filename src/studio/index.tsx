@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  ArrowLeft, ArrowRight, ChevronRight, Clock3, FileUp, Layers, LoaderCircle,
+  ArrowRight, ChevronRight, Clock3, FileUp, Layers, LoaderCircle,
   MonitorPlay, Presentation, Sparkles, X,
 } from 'lucide-react'
-import type { Draft, DraftInfo, Plan, StudioProps, ThemeId } from '../contracts'
+import type { Draft, DraftInfo, GenerateRequest, Plan, StudioProps, ThemeId } from '../contracts'
+import { CreatePanel } from './CreatePanel'
 import { Editor } from './Editor'
 import { errorMessage, newDraft } from './review'
 import s from './studio.module.css'
@@ -46,10 +47,11 @@ function Home({ ports, open }: { ports: StudioProps; open(session: DocumentSessi
   const file = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
   const [creating, setCreating] = useState(false)
-  const [material, setMaterial] = useState('')
-  const [audience, setAudience] = useState('')
-  const [pageCount, setPageCount] = useState(6)
-  const [theme, setTheme] = useState<ThemeId>('light')
+  const feedback = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (creating && (busy || error)) feedback.current?.scrollIntoView({ block: 'nearest' })
+  }, [creating, busy, error])
 
   useEffect(() => {
     let active = true
@@ -89,9 +91,8 @@ function Home({ ports, open }: { ports: StudioProps; open(session: DocumentSessi
     })
   }
 
-  function generate() {
-    const request = { material: material.trim(), audience: audience.trim(), pageCount }
-    void run('正在生成演示文稿', async () => {
+  function generate(request: GenerateRequest, theme: ThemeId) {
+    void run(request.sources ? '正在分析所选资料并生成演示文稿' : '正在生成演示文稿', async () => {
       const plan = await ports.ai.generate(request)
       return { draft: newDraft({ deck: ports.layout.layout(plan, theme) }), generated: { plan, theme } }
     })
@@ -109,40 +110,14 @@ function Home({ ports, open }: { ports: StudioProps; open(session: DocumentSessi
       <header className={s.homeHeader}>
         <span className={s.logo}><Layers size={22} /></span>SlidePatch
       </header>
-      <div className={s.homeBody}>
-        {creating ? <form className={s.create} onSubmit={e => { e.preventDefault(); generate() }}>
-          <button type="button" className={s.ghost} disabled={!!busy}
-            onClick={() => { setCreating(false); setError('') }}><ArrowLeft />返回首页</button>
-          <h1>AI 新建演示文稿</h1>
-          <fieldset disabled={!!busy}>
-            <label>主题或材料
-              <textarea autoFocus required rows={6} placeholder="描述你想讲的内容，或粘贴已有的提纲和数据…"
-                value={material} onChange={e => setMaterial(e.target.value)} />
-            </label>
-            <div className={s.formRow}>
-              <label>听众<input required value={audience} placeholder="例如，区域负责人"
-                onChange={e => setAudience(e.target.value)} /></label>
-              <label>页数<select value={pageCount} onChange={e => setPageCount(+e.target.value)}>
-                {[5, 6, 7, 8, 9, 10].map(n => <option key={n} value={n}>{n} 页</option>)}
-              </select></label>
-            </div>
-            <div role="group" aria-label="主题" className={s.themes}>
-              {(['light', 'dark'] as const).map(id =>
-                <button key={id} type="button" aria-pressed={theme === id} onClick={() => setTheme(id)}>
-                  <span className={id === 'dark' ? s.dark : s.light}>Aa</span>
-                  {id === 'light' ? '浅色主题' : '深色主题'}
-                </button>)}
-            </div>
-            <button className={s.primary} disabled={!material.trim() || !audience.trim()}>
-              <Sparkles />生成 {pageCount} 页演示文稿
-            </button>
-          </fieldset>
-        </form> : <>
+      <div className={creating ? s.createBody : s.homeBody}>
+        {creating ? <CreatePanel busy={!!busy} generate={generate}
+          back={() => { setCreating(false); setError('') }} /> : <>
           <h1>开始一份演示文稿</h1>
           <div className={s.actions}>
             <button className={s.new} disabled={!!busy} onClick={() => { setCreating(true); setError('') }}>
               <Sparkles /><strong>AI 新建</strong>
-              <span>从一个主题或一段材料开始</span><ArrowRight />
+              <span>输入主题，或选择资料文件夹</span><ArrowRight />
               <i className={s.paper} aria-hidden="true"><i /><i /><i /></i>
             </button>
             <button className={s.import} disabled={!!busy} onClick={() => file.current?.click()}>
@@ -156,11 +131,13 @@ function Home({ ports, open }: { ports: StudioProps; open(session: DocumentSessi
             <MonitorPlay /><strong>试用示例</strong><span>选中一句话，体验 AI 局部改写</span><ChevronRight />
           </button>
         </>}
-        {error && <p role="alert" className={s.error}>{error}</p>}
-        {busy && <div className={s.loading} role="status">
-          <LoaderCircle className={s.spin} />{busy}…
-          <button className={s.ghost} onClick={() => { pending.current++; working.current = false; setBusy('') }}><X />停止等待</button>
-        </div>}
+        <div ref={feedback}>
+          {error && <p role="alert" className={s.error}>{error}</p>}
+          {busy && <div className={s.loading} role="status">
+            <LoaderCircle className={s.spin} />{busy}…
+            <button className={s.ghost} onClick={() => { pending.current++; working.current = false; setBusy('') }}><X />停止等待</button>
+          </div>}
+        </div>
         {!creating && <section className={s.recent}>
           <h2><Clock3 />最近草稿</h2>
           <small>仅保存在当前浏览器，清除网站数据会删除草稿。</small>

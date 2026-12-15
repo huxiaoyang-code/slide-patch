@@ -74,7 +74,10 @@ export type PageKind = 'cover' | 'points' | 'comparison' | 'metrics' | 'timeline
 export type PageItem = { label: string; detail: string; value?: string }
 export type PagePlan = { kind: PageKind; title: string; subtitle?: string; items: PageItem[] }
 export type Plan = { title: string; pages: PagePlan[] }
-export type GenerateRequest = { material: string; audience: string; pageCount: number }
+export type GenerateRequest = {
+  // With sources, material is the brief. Only the selected text excerpts supply facts.
+  material: string; audience: string; pageCount: number; sources?: string[]
+}
 export type RewriteRequest = {
   instruction: string; context?: string
   targets: { grantId: string; text: string; protectedLiterals: string[] }[]

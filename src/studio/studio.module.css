@@ -118,8 +118,8 @@
 .loading { margin-top: 16px; color: var(--blue); }
 .drop { position: fixed; inset: 12px; border: 2px dashed var(--blue); background: #f4f7ffed;
   display: flex; align-items: center; justify-content: center; gap: 10px; color: var(--blue); font-size: 22px; pointer-events: none; }
-.create { max-width: 640px; margin: auto; }
-.create h1 { margin-top: 14px; }
+.createBody { max-width: 1090px; margin: auto; padding: clamp(16px, 4vh, 44px) clamp(18px, 4vw, 38px) 36px; }
+.create h1 { margin: 10px 0 22px; }
 .create fieldset, .composer { display: grid; gap: 18px; }
 .create .primary, .composer .primary, .composer .outline { min-height: 42px; }
 .formRow, .themes { display: grid; grid-template-columns: 2fr 1fr; gap: 14px; }

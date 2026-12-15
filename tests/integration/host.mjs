@@ -38,7 +38,7 @@ export async function runHost(live, flow, test) {
   const mock = dir + '/replies.jsonl'
   // The CLI compares String(messages) with contentIncludes. Isolate
   // completions by host so arrays of chat messages cannot match the wrong case.
-  if (!live) await writeFile(mock, (flow === 'generate'
+  if (!live) await writeFile(mock, (flow === 'generate' || flow === 'sources'
     ? reply('pageCount', plan)
     : reply('门店升级进度为', [{ grantId: grant, value: '门店升级进度为' }])) + '\n')
   const cli = spawn(process.execPath, [

@@ -5,6 +5,8 @@ import {
 } from 'lucide-react'
 import type { Draft, DraftInfo, GenerateRequest, Plan, StudioProps, ThemeId } from '../contracts'
 import { CreatePanel } from './CreatePanel'
+import { GenerationPause } from '../ai/batches'
+import { GenerationReview, type Checkpoint } from './GenerationReview'
 import { Editor } from './Editor'
 import { errorMessage, newDraft } from './review'
 import s from './studio.module.css'
@@ -48,10 +50,14 @@ function Home({ ports, open }: { ports: StudioProps; open(session: DocumentSessi
   const [dragging, setDragging] = useState(false)
   const [creating, setCreating] = useState(false)
   const feedback = useRef<HTMLDivElement>(null)
+  const [checkpoint, setCheckpoint] = useState<Checkpoint>()
+  const controller = useRef<AbortController | null>(null)
+
+  useEffect(() => () => controller.current?.abort(), [])
 
   useEffect(() => {
-    if (creating && (busy || error)) feedback.current?.scrollIntoView({ block: 'nearest' })
-  }, [creating, busy, error])
+    if (creating && (busy || error || checkpoint)) feedback.current?.scrollIntoView({ block: 'nearest' })
+  }, [creating, busy, error, checkpoint])
 
   useEffect(() => {
     let active = true
@@ -91,11 +97,46 @@ function Home({ ports, open }: { ports: StudioProps; open(session: DocumentSessi
     })
   }
 
-  function generate(request: GenerateRequest, theme: ThemeId) {
+  function generatedSession(plan: Plan, theme: ThemeId) {
+    const draft = newDraft({ deck: ports.layout.layout(plan, theme) })
+    return { draft, generated: { plan, theme } }
+  }
+
+  function generate(request: GenerateRequest, theme: ThemeId, resume?: Plan) {
     void run(request.sources ? '正在分析所选资料并生成演示文稿' : '正在生成演示文稿', async () => {
-      const plan = await ports.ai.generate(request)
-      return { draft: newDraft({ deck: ports.layout.layout(plan, theme) }), generated: { plan, theme } }
+      const current = new AbortController()
+      controller.current = current
+      try {
+        const plan = await ports.ai.generate(request, {
+          signal: current.signal, resume,
+          onProgress(first, last, completed) {
+            if (current.signal.aborted) return
+            if (completed) setCheckpoint({ request, theme, plan: completed })
+            const range = first === last ? first : first + '–' + last
+            setBusy('正在生成第 ' + range + ' 页，共 ' + request.pageCount + ' 页')
+          },
+        })
+        current.signal.throwIfAborted()
+        return generatedSession(plan, theme)
+      } catch (e) {
+        if (!current.signal.aborted && e instanceof GenerationPause) {
+          setCheckpoint({ request, theme, plan: e.plan })
+        }
+        throw e
+      } finally {
+        if (controller.current === current) controller.current = null
+      }
     })
+  }
+
+  function stop() {
+    pending.current++
+    working.current = false
+    if (controller.current) {
+      controller.current.abort()
+      setError('已停止等待，后续批次不会发送。已发出的请求仍可能计费。')
+    }
+    setBusy('')
   }
 
   return (
@@ -111,7 +152,7 @@ function Home({ ports, open }: { ports: StudioProps; open(session: DocumentSessi
         <span className={s.logo}><Layers size={22} /></span>SlidePatch
       </header>
       <div className={creating ? s.createBody : s.homeBody}>
-        {creating ? <CreatePanel busy={!!busy} generate={generate}
+        {creating ? <CreatePanel busy={!!busy || !!checkpoint} generate={generate}
           back={() => { setCreating(false); setError('') }} /> : <>
           <h1>开始一份演示文稿</h1>
           <div className={s.actions}>
@@ -132,10 +173,14 @@ function Home({ ports, open }: { ports: StudioProps; open(session: DocumentSessi
           </button>
         </>}
         <div ref={feedback}>
-          {error && <p role="alert" className={s.error}>{error}</p>}
+          {error && <p role={checkpoint ? 'status' : 'alert'} className={checkpoint ? s.warning : s.error}>{error}</p>}
+          {!busy && checkpoint && <GenerationReview checkpoint={checkpoint}
+            resume={() => generate(checkpoint.request, checkpoint.theme, checkpoint.plan)}
+            open={plan => void run('正在排版', async () => generatedSession(plan, checkpoint.theme))}
+            reset={() => { setCheckpoint(undefined); setError('') }} />}
           {busy && <div className={s.loading} role="status">
             <LoaderCircle className={s.spin} />{busy}…
-            <button className={s.ghost} onClick={() => { pending.current++; working.current = false; setBusy('') }}><X />停止等待</button>
+            <button className={s.ghost} onClick={stop}><X />停止等待</button>
           </div>}
         </div>
         {!creating && <section className={s.recent}>

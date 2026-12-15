@@ -6,6 +6,10 @@
 .settings { gap: 20px; }
 .settings > label { font-size: 16px; }
 .settings > label textarea { min-height: 124px; }
+.pageSettings { display: grid; gap: 8px; }
+.pageSettings input[aria-invalid=true] { border-color: #be630b; }
+.pageSettings .hint { color: #925116; }
+.pageSettings strong { display: block; }
 .line, .controls, .privacy, .row, .row label { display: flex; align-items: center; gap: 10px; }
 .line, .row { justify-content: space-between; }
 .line strong { font-size: 13px; }

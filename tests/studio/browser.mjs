@@ -216,7 +216,24 @@ try {
   await page.getByText('AI 新建').click()
   await page.getByLabel('主题或材料').fill('下一步工作')
   await page.getByLabel('听众').fill('试点负责人')
-  await page.getByLabel('页数').selectOption('5')
+  const pages = page.getByLabel('页数', { exact: true })
+  await expect(pages).toHaveValue('6')
+  assert.equal(await pages.getAttribute('max'), null)
+  for (const invalid of ['', ' ', '0', '-2', '0.5', '1e3', '10页', '9007199254740992']) {
+    await pages.fill(invalid)
+    await expect(pages).toHaveAttribute('aria-invalid', 'true')
+    await expect(page.getByText(/页数请填写|页数过大/)).toBeVisible()
+    await expect(btn('生成演示文稿')).toBeDisabled()
+    await pages.press('Enter')
+  }
+  assert.equal((await logs()).generates.length, 0)
+  for (const count of [1, 2, 3, 4, 10, 11, 50, 51, 100]) {
+    await pages.fill(String(count))
+    await expect(btn('生成 ' + count + ' 页演示文稿')).toBeEnabled()
+    if (count > 10) await expect(page.getByText('预计分 ' + Math.ceil(count / 10) + ' 批生成')).toBeVisible()
+    await expect(page.getByText(/每次最多生成 5 批/)).toHaveCount(count > 50 ? 1 : 0)
+  }
+  await pages.fill('5')
   await page.getByText('深色主题').click()
   await click('生成 5 页演示文稿')
   await click('切换浅色主题')
@@ -261,14 +278,18 @@ try {
   ])
   await page.getByLabel('过期资料.md').uncheck()
   await page.getByLabel('一句话描述演示要求').fill('分析核对流程')
-  await click('生成 6 页演示文稿')
-  await expect(btn('第 6 页')).toBeVisible()
+  await pages.fill('17')
+  await expect(page.getByText(/向 Anna 发送所选资料并消耗额度/)).toBeVisible()
+  await shot('custom-pages')
+  await click('生成 17 页演示文稿')
+  await expect(btn('第 17 页')).toBeVisible()
   const sent = (await logs()).generates.at(-1)
   assert.deepEqual(sent, {
     material: '分析核对流程', audience: '根据演示要求与内容判断合适的听众',
-    pageCount: 6, sources: ['核对方式\n系统自动比对'],
+    pageCount: 17, sources: ['核对方式\n系统自动比对'],
   })
-  console.log('PASS generation received only the checked text, no file metadata or stale material')
+  assert.deepEqual(errors, [])
+  console.log('PASS invalid counts blocked, editable page count, batch notice, generation received 17 pages and only the checked text')
 } finally {
   await browser?.close()
   await server.close()

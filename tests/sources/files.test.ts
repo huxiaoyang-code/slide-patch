@@ -39,6 +39,7 @@ test('text files include GBK, UTF-16, TSV blanks and CRLF but reject binary', as
   expect(await readSource(file('a.csv', new Uint8Array([0xd6, 0xd0, 0xce, 0xc4])))).toBe('中文')
   expect(await readSource(file('b.txt', new Uint8Array([255,254,65,0])))).toBe('A')
   expect(await readSource(file('c.tsv', '甲\t\t丙\r\n1\t2\t3'))).toBe('甲 | | 丙\n1 | 2 | 3')
+  expect(await readSource(file('数值.csv', '北区,1,100,92,"2,900"'))).toBe('北区,1, 100, 92,"2,900"')
   await expect(readSource(file('d.txt', '\0abc'))).rejects.toThrow('文本')
   await expect(readSource(file('e.md', ' \t \n'))).rejects.toThrow('正文')
 })

@@ -122,7 +122,7 @@ describe('从材料生成完整大纲', () => {
 
   test.each([
     { material: '  ' }, { material: '长'.repeat(12001) }, { audience: ' ' },
-    { pageCount: 4 }, { pageCount: 11 }, { pageCount: 6.5 },
+    { pageCount: 0 }, { pageCount: -1 }, { pageCount: 6.5 }, { pageCount: Number.MAX_SAFE_INTEGER + 1 },
   ])('输入无效时不发请求 %#', async invalid => {
     const { ai, complete } = mockAI()
     await expect(ai.generate({ ...request, ...invalid })).rejects.toThrow(/材料/)
@@ -130,7 +130,6 @@ describe('从材料生成完整大纲', () => {
   })
 
   const invalid: [string, (plan: Plan) => void][] = [
-    ['页数不符', p => p.pages.splice(1, 1)],
     ['缺少封面', p => p.pages.reverse()],
     ['中间重复总结', p => { p.pages[1].kind = 'summary' }],
     ['封面带项目', p => p.pages[0].items.push(p.pages[1].items[0])],

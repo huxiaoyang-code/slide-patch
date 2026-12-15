@@ -78,6 +78,12 @@ export type GenerateRequest = {
   // With sources, material is the brief. Only the selected text excerpts supply facts.
   material: string; audience: string; pageCount: number; sources?: string[]
 }
+// Client-only controls. Never include signals, callbacks or full drafts in model requests.
+export type GenerateControls = {
+  signal?: AbortSignal
+  resume?: Plan
+  onProgress?(first: number, last: number, completed?: Plan): void
+}
 export type RewriteRequest = {
   instruction: string; context?: string
   targets: { grantId: string; text: string; protectedLiterals: string[] }[]
@@ -88,7 +94,7 @@ export type Complete = (request: {
   maxTokens: number; systemPrompt?: string; temperature?: number; thinking?: boolean
 }) => Promise<unknown>
 export interface AiPort {
-  generate(request: GenerateRequest): Promise<Plan>
+  generate(request: GenerateRequest, controls?: GenerateControls): Promise<Plan>
   rewrite(request: RewriteRequest): Promise<{ grantId: string; value: string }[]>
 }
 export type CreateAI = (complete: Complete, onUsage?: (usage: Usage) => void) => AiPort

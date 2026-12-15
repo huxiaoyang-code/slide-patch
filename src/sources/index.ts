@@ -65,12 +65,23 @@ function plainText(buffer: ArrayBuffer) {
   catch { return new TextDecoder('gb18030', { fatal: true }).decode(b) }
 }
 
+// A row like "北区,1,100,92" contains two separate numbers, not 1,100.
+// Keep thousands separators inside quoted fields; separate adjacent numeric
+// columns in the preview so the AI and local number checks see the same values.
+function distinguishColumns(raw: string) {
+  let quoted = false
+  return raw.replace(/"|,(?=\d)/g, (mark, i) => {
+    if (mark === '"') quoted = !quoted
+    return mark === ',' && !quoted && /\d/.test(raw[i - 1]) ? ', ' : mark
+  })
+}
+
 export async function readSource(file: File, signal?: AbortSignal) {
   const ext = extension(file)
   const raw = ext === 'pdf' ? await (await import('./pdf')).readPdf(file, signal)
     : binaryTypes.has(ext) ? await (await import('./office')).readOffice(file)
     : plainText(await file.arrayBuffer())
-  const body = ext === 'tsv' ? raw.replaceAll('\t', ' | ') : raw
+  const body = ext === 'tsv' ? raw.replaceAll('\t', ' | ') : ext === 'csv' ? distinguishColumns(raw) : raw
   const text = body.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, '')
     .replace(/[ \t]+/g, ' ').replace(/ *\n(?: *\n)*/g, '\n').trim()
   if (!text) throw new Error('未读到正文，图片或扫描件请先转成文字')

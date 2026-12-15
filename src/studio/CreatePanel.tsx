@@ -1,5 +1,6 @@
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, FileText, FolderOpen, Files, ShieldCheck, Sparkles, X } from 'lucide-react'
+import { batchCount, callsPerRun } from '../ai/batches'
 import type { GenerateRequest, ThemeId } from '../contracts'
 import { canSelect, formats, listSources, prepareSources, readSource, type SourceFile } from '../sources'
 import s from './studio.module.css'
@@ -14,7 +15,8 @@ type Props = {
 export function CreatePanel({ busy, back, generate }: Props) {
   const [material, setMaterial] = useState('')
   const [audience, setAudience] = useState('')
-  const [pageCount, setPageCount] = useState(6)
+  const [pageInput, setPageInput] = useState('6')
+  const pageHelp = useId()
   const [theme, setTheme] = useState<ThemeId>('light')
   const [rows, setRows] = useState<SourceFile[]>([])
   const [notice, setNotice] = useState('')
@@ -25,9 +27,14 @@ export function CreatePanel({ busy, back, generate }: Props) {
   const selected = rows.filter(r => r.checked)
   const pending = selected.find(r => !r.text)?.file
   const active = !!(rows.length || notice)
+  // Reject exponent syntax such as "1e3" before it can trigger paid requests.
+  const pageCount = /^[0-9]+$/.test(pageInput) ? Number(pageInput) : 0
+  const pageError = !pageCount ? '页数请填写大于 0 的整数，例如 12。'
+    : !Number.isSafeInteger(pageCount) ? '页数过大，浏览器无法精确表示，请输入较小的页数。' : ''
+  const batches = pageError ? 0 : batchCount(pageCount)
   const tooLong = material.trim().length > (active ? 1000 : 12000)
   const instruction = useDeferredValue(material.trim())
-  const ready = !!material.trim() && !tooLong && !busy &&
+  const ready = !pageError && !!material.trim() && !tooLong && !busy &&
     (!active || (!!selected.length && !pending && instruction === material.trim()))
 
   // Read one at a time. A cleared folder, a deselected file or a closed form
@@ -145,12 +152,21 @@ export function CreatePanel({ busy, back, generate }: Props) {
             value={material} onChange={e => setMaterial(e.target.value)} />
         </label>
         {tooLong && <small className={c.issue} role="alert">请将{active ? '演示要求缩短至 1000' : '主题或材料缩短至 12000'} 字以内。</small>}
-        <div className={s.formRow}>
-          <label>听众<input value={audience} maxLength={200} placeholder="选填，如区域负责人"
-            onChange={e => setAudience(e.target.value)} /></label>
-          <label>页数<select value={pageCount} onChange={e => setPageCount(+e.target.value)}>
-            {[5, 6, 7, 8, 9, 10].map(n => <option key={n} value={n}>{n} 页</option>)}
-          </select></label>
+        <div className={c.pageSettings}>
+          <div className={s.formRow}>
+            <label>听众<input value={audience} maxLength={200} placeholder="选填，如区域负责人"
+              onChange={e => setAudience(e.target.value)} /></label>
+            <label>页数<input required inputMode="numeric" pattern="[0-9]+" placeholder="输入页数"
+              aria-invalid={!!pageError} aria-describedby={pageHelp}
+              value={pageInput} onChange={e => setPageInput(e.target.value)} /></label>
+          </div>
+          <small id={pageHelp} role="status" className={pageError || batches > callsPerRun ? c.hint : undefined}>
+            {pageError || (pageCount === 1 ? '单页直接展示正文，不加封面和总结。'
+              : pageCount === 2 ? '封面和总结各 1 页。'
+              : '总页数含封面和总结。')}
+            {batches > 1 && <>预计分 {batches} 批生成。每批向 Anna 发送{active ? '所选资料' : '材料'}并消耗额度，可停止后续批次。</>}
+            {batches > callsPerRun && <strong>每次最多生成 {callsPerRun} 批，完成后可点击继续。</strong>}
+          </small>
         </div>
         <div role="group" aria-label="主题" className={s.themes}>
           {(['light', 'dark'] as const).map(id =>
@@ -160,7 +176,7 @@ export function CreatePanel({ busy, back, generate }: Props) {
             </button>)}
         </div>
         <button type="submit" className={s.primary} disabled={!ready}>
-          <Sparkles />生成 {pageCount} 页演示文稿
+          <Sparkles />{pageError ? '生成演示文稿' : '生成 ' + pageCount + ' 页演示文稿'}
         </button>
       </div>
     </fieldset>

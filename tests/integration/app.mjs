@@ -140,7 +140,7 @@ for (const flow of flows) await runHost(live, flow, async ({ page, frame, shot, 
     await click(/AI 新建/)
     await frame.getByLabel('主题或材料').fill('门店系统升级试点周报。本周已完成 80% 的门店升级。过去店长逐笔核对收银清单，现在系统自动比对，店长复查异常。下周重点核验跨店退款和库存同步。')
     await frame.getByLabel('听众').fill('区域负责人')
-    await frame.getByLabel('页数').selectOption('5')
+    await frame.getByLabel('页数').fill('5')
     await click('生成 5 页演示文稿')
     await waitModel(button('第 5 页'))
     await expect(canvas).toBeVisible()

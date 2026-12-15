@@ -6,7 +6,7 @@ import { rewrite } from './rewrite'
 export const createAI: CreateAI = (complete, onUsage) => {
   const ask = createCompletion(complete, onUsage)
   return {
-    generate: request => generate(ask, request),
+    generate: (request, controls) => generate(ask, request, controls),
     rewrite: request => rewrite(ask, request),
   }
 }

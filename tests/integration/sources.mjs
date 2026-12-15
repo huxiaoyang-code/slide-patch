@@ -40,7 +40,7 @@ await runHost(live, 'sources', async ({ frame, shot, page, usage, dir: outputs }
   await shot('sources-empty')
   const instruction = '给区域负责人做一份门店试点汇报，突出本周完成率、流程变化、遗留风险和下周安排，单独用一页大数字展示完成率。'
   await frame.getByLabel('主题或材料').fill(instruction)
-  await frame.getByLabel('页数').selectOption('5')
+  await frame.getByLabel('页数').fill('5')
   if (!live) {
     await frame.getByLabel('选择本地资料文件').setInputFiles([
       { name: '空.txt', mimeType: 'text/plain', buffer: Buffer.alloc(0) },

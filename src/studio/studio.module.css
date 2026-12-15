@@ -116,6 +116,16 @@
 .recent > button { margin: 8px 0; }
 .recent > button span, .doc strong, .object span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .loading { margin-top: 16px; color: var(--blue); }
+.createBody .warning { margin: 15px 0 10px; }
+.generationReview {
+  padding: 18px 20px; border-radius: 12px; border: 1px solid #c7d8f9;
+  background: white; display: grid; gap: 12px;
+}
+.generationReview p { color: var(--dim); font-size: 13px; }
+.generationReview summary { font-size: 13px; cursor: pointer; color: var(--blue); }
+.generationReview .inline { flex-wrap: wrap; }
+.pageChoices { max-height: 190px; overflow: auto; line-height: 2; }
+.pageChoices label { display: flex; align-items: center; padding: 4px; font-weight: 500; }
 .drop { position: fixed; inset: 12px; border: 2px dashed var(--blue); background: #f4f7ffed;
   display: flex; align-items: center; justify-content: center; gap: 10px; color: var(--blue); font-size: 22px; pointer-events: none; }
 .createBody { max-width: 1090px; margin: auto; padding: clamp(16px, 4vh, 44px) clamp(18px, 4vw, 38px) 36px; }

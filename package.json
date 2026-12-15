@@ -16,7 +16,7 @@
     "validate": "anna-app validate --strict",
     "test": "vitest run",
     "smoke": "node scripts/smoke.mjs",
-    "test:integration": "npm run build && node tests/integration/app.mjs && node tests/integration/sources.mjs",
+    "test:integration": "npm run build && node tests/integration/app.mjs && node tests/integration/sources.mjs && node tests/integration/page-recovery.mjs",
     "test:sources": "node tests/sources/office.browser.mjs && node tests/sources/pdf.browser.mjs && node tests/studio/browser.mjs"
   },
   "dependencies": {

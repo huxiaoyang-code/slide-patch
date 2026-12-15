@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>SlidePatch · 版式对照</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <style>
+      * { box-sizing: border-box }
+      body { margin: 0 auto; padding: 28px; max-width: 2000px; background: #e8ecee; color: #18232e; font: 15px "Microsoft YaHei", sans-serif }
+      header, nav { display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
+      header { justify-content: space-between }
+      h1 { margin: 0; font-size: 22px }
+      button { background: transparent; border: none; border-radius: 5px; color: #3c4a52; font: inherit; padding: 7px 12px; cursor: pointer }
+      button:hover { background: #d9e1e4 }
+      button[aria-pressed=true] { background: #18232e; color: white }
+      main { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 22px }
+      h2 { margin: 18px 0 -6px; font-size: 15px }
+      p { margin: 8px 0; color: #985102 }
+      figure { position: relative; overflow: clip; min-width: 0; margin: 0; aspect-ratio: 16/9; box-shadow: 0 3px 10px #172d4112 }
+      article { position: absolute; width: 960px; height: 540px; transform-origin: top left }
+      article div { position: absolute; display: flex; flex-direction: column; line-height: 1.34; white-space: pre-wrap; overflow-wrap: anywhere }
+      @media (max-width: 760px) { body { padding: 12px } main { gap: 10px } }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>SlidePatch · 版式对照</h1>
+      <nav aria-label="样稿">
+        <button data-plan="sample">示例 · 6 页</button>
+        <button data-plan="dense">高密度 · 10 页</button>
+        <button data-plan="sparse">少量材料 · 5 页</button>
+      </nav>
+    </header>
+    <aside aria-live="polite"></aside>
+    <main></main>
+    <script type="module" src="./preview.ts"></script>
+  </body>
+</html>

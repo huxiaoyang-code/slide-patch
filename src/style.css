@@ -1,0 +1,17 @@
+:root {
+  font-family: system-ui, "Microsoft YaHei", sans-serif;
+  color-scheme: light dark;
+}
+body { margin: 0; display: grid; min-height: 100dvh; place-items: center; }
+main { padding: 2rem; text-align: center; }
+.mark {
+  width: 3rem;
+  height: 3rem;
+  border-radius: 14px;
+  background: #5844ce;
+  color: white;
+  margin: 0 auto;
+  font: 700 1.9rem/3rem system-ui;
+}
+h1 { font-size: 1.5rem; letter-spacing: -.045em; margin: .9rem 0 .4rem; }
+p { margin: 0; opacity: .78; font-size: .9rem; }

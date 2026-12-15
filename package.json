@@ -1,0 +1,45 @@
+{
+  "name": "slide-patch",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.12" },
+  "scripts": {
+    "anna": "anna-app",
+    "doctor": "anna-app doctor",
+    "typecheck": "tsc --noEmit",
+    "build": "npm run typecheck && vite build",
+    "watch": "vite build --watch",
+    "dev": "anna-app dev --slug slide-patch --no-llm",
+    "dev:mock": "anna-app dev --slug slide-patch --mock-llm fixtures/replies.jsonl",
+    "dev:staging": "anna-app dev --slug slide-patch --llm-account https://staging.anna.partners --storage aps",
+    "validate": "anna-app validate --strict",
+    "test": "vitest run",
+    "smoke": "node scripts/smoke.mjs"
+  },
+  "dependencies": {
+    "@anna-ai/app-runtime": "0.34.0",
+    "jszip": "3.10.2",
+    "lucide-react": "1.92.0",
+    "pptxgenjs": "4.0.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zod": "4.6.7",
+    "zustand": "5.1.0"
+  },
+  "overrides": {
+    "pptxgenjs": { "image-size": "2.3.0" }
+  },
+  "devDependencies": {
+    "@anna-ai/app-schema": "0.41.0",
+    "@anna-ai/cli": "0.1.75",
+    "@playwright/test": "1.66.0",
+    "@types/node": "^24.0.0",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "typescript": "7.0.2",
+    "vite": "8.4.4",
+    "vitest": "5.1.2"
+  }
+}

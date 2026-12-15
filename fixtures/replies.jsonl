@@ -1,0 +1,1 @@
+{"ns":"llm","method":"complete","match":{"contentIncludes":"SLIDEPATCH_OFFLINE_CHECK"},"result":{"role":"assistant","content":{"type":"text","text":"SLIDEPATCH_MOCK_OK"},"model":"mock","stopReason":"endTurn","usage":{"inputTokens":0,"outputTokens":0,"totalTokens":0},"_meta":{"quotaConsumed":0}}}

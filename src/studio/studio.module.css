@@ -132,13 +132,7 @@
 .create h1 { margin: 10px 0 22px; }
 .create fieldset, .composer { display: grid; gap: 18px; }
 .create .primary, .composer .primary, .composer .outline { min-height: 42px; }
-.formRow, .themes { display: grid; grid-template-columns: 2fr 1fr; gap: 14px; }
-.themes { grid-template-columns: 1fr 1fr; }
-.themes button { justify-content: flex-start; gap: 14px; padding: 10px; border: 1px solid var(--line); background: white; }
-.themes button[aria-pressed=true] { border-color: var(--blue); color: var(--blue); box-shadow: 0 0 0 1px var(--blue); }
-.light, .dark { display: grid; place-items: center; width: 76px; height: 45px; border-radius: 4px; font-size: 20px; font-weight: 650; }
-.light { background: #eff3f9; color: var(--ink); }
-.dark { background: #1c2b47; color: white; }
+.formRow { display: grid; grid-template-columns: 2fr 1fr; gap: 14px; }
 
 /* Navigation and slide */
 .editor { height: 100%; display: flex; flex-direction: column; }
@@ -286,8 +280,6 @@
   .tabs, .paneTitle { min-height: 42px; }
   .decisions { padding: 10px 14px; }
   .notice { top: 50px; left: 50%; bottom: auto; width: max-content; max-width: 95vw; }
-  .themes button { gap: 8px; }
-  .light, .dark { width: 46px; }
 }
 @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
 

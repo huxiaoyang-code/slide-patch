@@ -1,16 +1,6 @@
-import type { Align, Box, PagePlan, Shape, Slide, ThemeId } from '../contracts'
+import type { Align, Box, PagePlan, Shape, Slide } from '../contracts'
+import type { Palette, PaletteRole } from './palette'
 import { fits } from './typography'
-
-const palettes = {
-  light: {
-    background: '#FAF9F3', ink: '#112E27', body: '#39534C', accent: '#006549',
-    rule: '#B8CCC3', mid: '#5BC69D', pale: '#D7EDE2',
-  },
-  dark: {
-    background: '#081529', ink: '#F4FAFF', body: '#C0D3EA', accent: '#56EAF1',
-    rule: '#315374', mid: '#187CAC', pale: '#113359',
-  },
-}
 
 export function box(x: number, y: number, w: number, h: number): Box {
   return { x, y, w, h }
@@ -18,7 +8,7 @@ export function box(x: number, y: number, w: number, h: number): Box {
 
 type TypeStyle = {
   min?: number
-  color?: string
+  color?: PaletteRole
   bold?: boolean
   align?: Align
   vertical?: 'top' | 'middle' | 'bottom'
@@ -27,16 +17,12 @@ type TypeStyle = {
 
 export class Page {
   readonly id: string
-  readonly colors: typeof palettes.light
-  readonly dark: boolean
   readonly warnings: string[] = []
   private readonly graphics: Shape[] = []
   private readonly copy: Shape[] = []
 
-  constructor(readonly plan: PagePlan, theme: ThemeId, readonly number: number) {
+  constructor(readonly plan: PagePlan, private readonly colors: Palette, readonly dark: boolean, readonly number: number) {
     this.id = 's' + number
-    this.colors = palettes[theme]
-    this.dark = theme === 'dark'
   }
 
   finish(): Slide {
@@ -47,14 +33,15 @@ export class Page {
     this.warnings.push('第 ' + this.number + ' 页：' + message)
   }
 
-  graphic(id: string, name: string, area: Box, fill: string, kind: 'rect' | 'ellipse' = 'rect') {
+  graphic(id: string, name: string, area: Box, paletteRole: PaletteRole, kind: 'rect' | 'ellipse' = 'rect') {
     this.graphics.push({
-      id: this.id + '-' + id, name, kind, ...area, fill, editable: ['fill', 'x', 'y'],
+      id: this.id + '-' + id, name, kind, ...area, paletteRole, fill: this.colors[paletteRole],
+      editable: ['fill', 'x', 'y'],
     })
   }
 
   text(id: string, name: string, text: string, area: Box, size: number, style: TypeStyle = {}) {
-    const { min = 16, color = this.colors.ink, bold = false, align = 'left', vertical = 'middle' } = style
+    const { min = 16, color = 'ink', bold = false, align = 'left', vertical = 'middle' } = style
     while (size > min && !fits(text, area.w, area.h, size, style.single)) size--
     if (!fits(text, area.w, area.h, size, style.single)) {
       this.warn(name + '可能换行或超出文本框，已保留原文，请检查排版。')
@@ -63,7 +50,7 @@ export class Page {
       id: this.id + '-' + id, name, kind: 'text', ...area,
       editable: ['text', 'fontSize', 'color', 'bold', 'align', 'x', 'y'],
       paragraphs: text.split('\n').map(line => ({ runs: [{ text: line }] })),
-      font: { fontFamily: 'Microsoft YaHei', fontSize: size, color, bold },
+      paletteRole: color, font: { fontFamily: 'Microsoft YaHei', fontSize: size, color: this.colors[color], bold },
       padding: [0, 0, 0, 0], align, vertical,
     })
   }
@@ -74,7 +61,7 @@ export class Page {
 
   subtitle(area: Box, style: TypeStyle = {}) {
     if (this.plan.subtitle !== undefined) {
-      this.text('subtitle', '副标题', this.plan.subtitle, area, 23, { color: this.colors.body, ...style })
+      this.text('subtitle', '副标题', this.plan.subtitle, area, 23, { color: 'body', ...style })
     }
   }
 
@@ -83,7 +70,7 @@ export class Page {
     if (content === undefined) return
     const name = '第 ' + (index + 1) + ' 项' + { label: '标签', detail: '说明', value: '数值' }[field]
     this.text('i' + (index + 1) + '-' + field, name, content, area, size, {
-      bold: field !== 'detail', color: field === 'detail' ? this.colors.body : this.colors.ink, ...style,
+      bold: field !== 'detail', color: field === 'detail' ? 'body' : 'ink', ...style,
     })
   }
 }

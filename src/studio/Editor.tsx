@@ -3,7 +3,11 @@ import {
   ArrowLeft, ChevronLeft, ChevronRight, CircleAlert, Download, History, Info, Layers, PanelLeft,
   Redo2, Save, Sparkles, Undo2, X,
 } from 'lucide-react'
-import type { Draft, EditResult, Field, FieldValues, Lock, Selection, StudioProps, ThemeId } from '../contracts'
+import type { Draft, EditResult, Field, FieldValues, Lock, Selection, StudioProps } from '../contracts'
+import { palette } from '../layout/palette'
+import { ColorDialog } from './Colors'
+import { editableState } from './recolor'
+import colors from './colors.module.css'
 import { Inspector, type Tab } from './Inspector'
 import { ReviewPane } from './ReviewPane'
 import {
@@ -16,15 +20,14 @@ type Props = {
   initial: Draft
   saved: boolean
   ports: StudioProps
-  theme?: ThemeId
-  changeTheme(theme: ThemeId): void
   onHome(): void
 }
 type Notice = { text: string; error?: boolean }
 
-export function Editor({ initial, saved, ports, theme, changeTheme, onHome }: Props) {
+export function Editor({ initial, saved, ports, onHome }: Props) {
   const { edits, canvas: { SlideCanvas, Thumbnail } } = ports
-  const [state, setState] = useState(initial.state)
+  const [state, setState] = useState(() => editableState(initial))
+  const [choosingColors, setChoosingColors] = useState(false)
   const { deck, history, revision } = state
   const [page, setPage] = useState(() => Math.max(0, deck.slides.findIndex(p => p.id === initial.slideId)))
   const slide = deck.slides[page]
@@ -233,7 +236,7 @@ export function Editor({ initial, saved, ports, theme, changeTheme, onHome }: Pr
 
   return (
     <div className={s.editor} onKeyDown={e => {
-      if (e.defaultPrevented || e.nativeEvent.isComposing || leave.current?.open) return
+      if (e.defaultPrevented || e.nativeEvent.isComposing || choosingColors || leave.current?.open) return
       const key = e.key.toLowerCase()
       if (!e.ctrlKey && !e.metaKey) {
         if (key === 'escape' && thinking) stop()
@@ -297,11 +300,11 @@ export function Editor({ initial, saved, ports, theme, changeTheme, onHome }: Pr
               <Sparkles />{selection.length > 1 ? '改写 ' + selection.length + ' 处选区'
                 : selection[0].range ? '改写所选文字' : '改写整个文本框'}
             </button>}
-            {theme && !revision && dirty && !selection.length && !review && <button className={s.outline}
-              title="编辑或保存前可切换主题，无需再次生成" disabled={!!busy}
-              onClick={() => { try { changeTheme(theme === 'light' ? 'dark' : 'light') } catch (e) { fail(e) } }}>
-              {theme === 'light' ? '切换深色主题' : '切换浅色主题'}
-            </button>}
+            {deck.theme && !initial.original && edits.recolor && !review && !selection.length &&
+              <button className={s.outline} disabled={!!busy || thinking}
+                title="预览整份文稿的新配色，不改文字和位置" onClick={() => setChoosingColors(true)}>
+                <i className={colors.dot} style={{ background: palette(deck.theme).accent }} />整稿配色
+              </button>}
             {review ? <div className={s.switch} aria-label="对照" role="group">
               <button aria-pressed={!showingPreview} onClick={() => setAfter(false)}>修改前</button>
               <button disabled={!preview?.ok} aria-pressed={showingPreview} onClick={() => setAfter(true)}>预览修改</button>
@@ -338,6 +341,12 @@ export function Editor({ initial, saved, ports, theme, changeTheme, onHome }: Pr
         {notice.error && <CircleAlert />}{notice.text}
         <button aria-label="关闭提示" onClick={() => setNotice(undefined)}><X /></button>
       </div>}
+      {choosingColors && edits.recolor && <ColorDialog state={state} page={page} Thumbnail={Thumbnail}
+        recolor={edits.recolor} close={() => setChoosingColors(false)}
+        apply={next => {
+          setChoosingColors(false)
+          applyResult({ ok: true, state: next }, '已更新整稿配色，可撤销。')
+        }} />}
       <dialog ref={leave} className={s.dialog} aria-label="离开工作台"
         onCancel={e => { if (busy) e.preventDefault() }}>
         <h2>返回首页？</h2>

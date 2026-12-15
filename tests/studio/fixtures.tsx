@@ -16,7 +16,7 @@ function layout({ title, pages }: Plan, theme: ThemeId): Deck {
   const slides = pages.map((page, i) => {
     const id = 's' + (i + 1)
     const cover = page.kind === 'cover'
-    const dark = cover || theme === 'dark'
+    const dark = cover || (typeof theme === 'string' ? theme : theme.mode) === 'dark'
     const box = (key: string, name: string, text: string, y: number, size: number, bold: boolean): TextBox => ({
       ...sample, id: id + '-' + key, name, y, h: size * 1.75,
       font: { fontSize: size, color: dark ? '#ffffff' : '#142944', bold },

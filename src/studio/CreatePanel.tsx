@@ -1,5 +1,6 @@
 import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, FileText, FolderOpen, Files, ShieldCheck, Sparkles, X } from 'lucide-react'
+import { ColorPicker, useColors } from './Colors'
 import { batchCount, callsPerRun } from '../ai/batches'
 import type { GenerateRequest, ThemeId } from '../contracts'
 import { canSelect, formats, listSources, prepareSources, readSource, type SourceFile } from '../sources'
@@ -17,7 +18,7 @@ export function CreatePanel({ busy, back, generate }: Props) {
   const [audience, setAudience] = useState('')
   const [pageInput, setPageInput] = useState('6')
   const pageHelp = useId()
-  const [theme, setTheme] = useState<ThemeId>('light')
+  const colors = useColors('light', material)
   const [rows, setRows] = useState<SourceFile[]>([])
   const [notice, setNotice] = useState('')
   const [preview, setPreview] = useState<SourceFile>()
@@ -34,7 +35,7 @@ export function CreatePanel({ busy, back, generate }: Props) {
   const batches = pageError ? 0 : batchCount(pageCount)
   const tooLong = material.trim().length > (active ? 1000 : 12000)
   const instruction = useDeferredValue(material.trim())
-  const ready = !pageError && !!material.trim() && !tooLong && !busy &&
+  const ready = colors.valid && !pageError && !!material.trim() && !tooLong && !busy &&
     (!active || (!!selected.length && !pending && instruction === material.trim()))
 
   // Read one at a time. A cleared folder, a deselected file or a closed form
@@ -82,7 +83,7 @@ export function CreatePanel({ busy, back, generate }: Props) {
     generate({
       material: material.trim(), audience: audience.trim() || '根据演示要求与内容判断合适的听众',
       pageCount, ...(active ? { sources } : {}),
-    }, theme)
+    }, colors.theme)
   }
 
   return <form className={s.create} onSubmit={e => { e.preventDefault(); submit() }}>
@@ -168,13 +169,7 @@ export function CreatePanel({ busy, back, generate }: Props) {
             {batches > callsPerRun && <strong>每次最多生成 {callsPerRun} 批，完成后可点击继续。</strong>}
           </small>
         </div>
-        <div role="group" aria-label="主题" className={s.themes}>
-          {(['light', 'dark'] as const).map(id =>
-            <button key={id} type="button" aria-pressed={theme === id} onClick={() => setTheme(id)}>
-              <span className={id === 'dark' ? s.dark : s.light}>Aa</span>
-              {id === 'light' ? '浅色主题' : '深色主题'}
-            </button>)}
-        </div>
+        <ColorPicker choice={colors} creating />
         <button type="submit" className={s.primary} disabled={!ready}>
           <Sparkles />{pageError ? '生成演示文稿' : '生成 ' + pageCount + ' 页演示文稿'}
         </button>

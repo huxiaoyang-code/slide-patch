@@ -14,6 +14,8 @@ export type FieldValues = {
 export type Field = keyof FieldValues
 export type Shape = Box & {
   id: string; name: string; editable: Field[]; fill?: string; rotation?: number
+  // Present only on generated shapes. A theme change never replaces text or geometry.
+  paletteRole?: string
   // The PPTX reader owns the opaque source mapping. Keep it JSON-serializable.
   source?: Record<string, unknown>
 } & (
@@ -23,7 +25,7 @@ export type Shape = Box & {
   | { kind: 'readonly'; reason: string; previewDataUrl?: string; previewKind?: 'generated-table' }
 )
 export type Slide = { id: string; background: string; shapes: Shape[] }
-export type Deck = { title: string; width: number; height: number; slides: Slide[]; warnings: string[] }
+export type Deck = { title: string; width: number; height: number; slides: Slide[]; warnings: string[]; theme?: ThemeId }
 export type Project = { deck: Deck; original?: Uint8Array }
 
 // 01 · imported files always retain the original bytes.
@@ -44,6 +46,7 @@ export type Change = { grantId: string; value: string | number | boolean }
 export type Proposal = { scope: Scope; changes: Change[] }
 export type HistoryEntry = {
   id: string; label: string; undone: boolean; changes: Change[]; scope: Scope
+  themeChange?: { before: ThemeId; after: ThemeId; beforeBackground: string; afterBackground: string }
   // Engine-owned, serializable inverse data.
   inverse: unknown
 }
@@ -52,6 +55,7 @@ export type EditResult = { ok: true; state: EditState } | { ok: false; reason: s
 export interface EditPort {
   preview(state: EditState, proposal: Proposal): EditResult
   apply(state: EditState, proposal: Proposal, label: string): EditResult
+  recolor?(state: EditState, proposal: Proposal, themeChange: NonNullable<HistoryEntry['themeChange']>): EditResult
   undo(state: EditState, entryId: string): EditResult
   redo(state: EditState, entryId: string): EditResult
 }
@@ -98,7 +102,8 @@ export interface AiPort {
   rewrite(request: RewriteRequest): Promise<{ grantId: string; value: string }[]>
 }
 export type CreateAI = (complete: Complete, onUsage?: (usage: Usage) => void) => AiPort
-export type ThemeId = 'light' | 'dark'
+export type ThemeMode = 'light' | 'dark'
+export type ThemeId = ThemeMode | { mode: ThemeMode; accent: string }
 export interface LayoutPort {
   layout(plan: Plan, theme: ThemeId): Deck
 }

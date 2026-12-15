@@ -11,7 +11,7 @@ git diff --check
 
 ## 接线与样例
 
-入口导出 `createAI(complete, onUsage?)`。在应用层创建并复用同一个实例，按需把宿主方法包装为 `request => anna.llm.complete(request)`。待处理期间，相同请求只调用一次。结束后不保留响应缓存，用户可以主动重试。切换主题复用已有 Plan。
+入口导出 `createAI(complete, onUsage?)`。在应用层创建并复用同一个实例，按需把宿主方法包装为 `request => anna.llm.complete(request)`。待处理期间，相同请求只调用一次。结束后不保留响应缓存，用户可以主动重试。配色在本地处理，切换颜色不会再次请求模型。
 
 - [生成用例](generate.test.ts) 与 [模拟宿主](mock.ts) 使用 [共享六页大纲](../shared/sample.ts)，并演示 5 页与 10 页。这些示例都只调用一次。另见[分批用例](batches.test.ts)，验证单页、长稿、缺页续写、多页选择、额度异常和取消。
 - [改写用例](rewrite.test.ts) 使用共享样稿的选区，原句“本周已完成系统升级的门店占比达到”替换为“门店升级进度为”。预期请求一次，返回 `[{"grantId":"a","value":"门店升级进度为"}]`。选区后的 `80%` 保留在原处。

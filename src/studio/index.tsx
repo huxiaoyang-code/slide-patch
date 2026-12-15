@@ -14,25 +14,16 @@ import s from './studio.module.css'
 type DocumentSession = {
   draft: Draft
   saved?: boolean
-  generated?: { plan: Plan; theme: ThemeId }
 }
 
 // Switching projects unmounts all pending selection, request and review state together.
 export function Studio(ports: StudioProps) {
   const [session, setSession] = useState<DocumentSession>()
-  // Only fresh, unsaved plans can be laid out again. A new session drops all old grants.
-  function changeTheme(theme: ThemeId) {
-    if (!session?.generated) return
-    const { plan } = session.generated
-    const draft = newDraft({ deck: ports.layout.layout(plan, theme) })
-    setSession({ draft, generated: { plan, theme } })
-  }
-
   return (
     <div className={s.studio} lang="zh-CN">
       {session
         ? <Editor key={session.draft.id} ports={ports} initial={session.draft} saved={!!session.saved}
-          theme={session.generated?.theme} changeTheme={changeTheme} onHome={() => setSession(undefined)} />
+          onHome={() => setSession(undefined)} />
         : <Home ports={ports} open={setSession} />}
     </div>
   )
@@ -99,7 +90,7 @@ function Home({ ports, open }: { ports: StudioProps; open(session: DocumentSessi
 
   function generatedSession(plan: Plan, theme: ThemeId) {
     const draft = newDraft({ deck: ports.layout.layout(plan, theme) })
-    return { draft, generated: { plan, theme } }
+    return { draft }
   }
 
   function generate(request: GenerateRequest, theme: ThemeId, resume?: Plan) {

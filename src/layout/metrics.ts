@@ -3,7 +3,7 @@ import { box, type Page } from './page'
 
 function spotlight(p: Page, area: Box) {
   const { x, y, w, h } = area
-  const color = p.colors.accent
+  const color = 'accentText'
   if (p.dark) {
     const valueH = Math.floor(h * 0.57)
     const labelH = Math.floor(h * 0.18)
@@ -32,13 +32,13 @@ export function metrics(p: Page, { x, y, w, h }: Box) {
     const left = x + i * (width + gap)
     const hasValue = Boolean(item.value?.trim())
     if (!hasValue) p.warn('第 ' + (i + 1) + ' 项缺少数值，已保留定性说明。')
-    if (i) p.graphic('divider' + i, '指标分隔线', box(left - gap / 2, y + 24, 1, h - 48), p.colors.rule)
+    if (i) p.graphic('divider' + i, '指标分隔线', box(left - gap / 2, y + 24, 1, h - 48), 'rule')
     const align = p.dark ? 'center' : 'left'
     const labelTop = item.value === undefined ? y : y + valueH
     p.item(i, 'value', box(left, y, width, valueH), n === 3 ? 68 : 86,
-      { color: p.colors.accent, align, single: true })
+      { color: 'accentText', align, single: true })
     p.item(i, 'label', box(left, labelTop, width, valueH + labelH + y - labelTop), hasValue ? 28 : 34,
-      { align, color: hasValue ? p.colors.ink : p.colors.accent })
+      { align, color: hasValue ? 'ink' : 'accentText' })
     p.item(i, 'detail', box(left, y + valueH + labelH, width, h - valueH - labelH), 21,
       { align, vertical: 'top' })
   })

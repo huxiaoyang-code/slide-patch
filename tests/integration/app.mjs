@@ -146,7 +146,9 @@ for (const flow of flows) await runHost(live, flow, async ({ page, frame, shot, 
     await expect(canvas).toBeVisible()
     await shot('generated')
     const beforeTheme = usage.length
-    await click('切换深色主题')
+    await click('整稿配色')
+    await click('深底')
+    await click('应用到全部 5 页')
     await click('第 4 页')
     await shot('dark')
     assert.equal(usage.length, beforeTheme)

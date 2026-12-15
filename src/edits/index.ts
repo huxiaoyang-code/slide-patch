@@ -1,4 +1,4 @@
-import type { EditPort, EditResult, EditState } from '../contracts'
+import type { EditPort, EditResult, EditState, HistoryEntry, Proposal } from '../contracts'
 import { check, EditFailure, MixedFormat } from './guards'
 import { Transaction } from './transaction'
 
@@ -18,15 +18,26 @@ export const preview: EditPort['preview'] = (state, proposal) => attempt(state, 
   return { ...state, deck: tx.finish().deck }
 })
 
-export const apply: EditPort['apply'] = (state, proposal, label) => attempt(state, tx => {
-  const revision = state.revision + 1
-  const id = 'edit-' + revision
-  check(!state.history.some(h => h.id === id), '历史编号重复，请检查草稿。')
-  const { scope, changes } = tx.plan(proposal, id)
-  const { deck, inverse } = tx.finish()
-  const entry = { id, label, scope, changes, inverse, undone: false }
-  return { ...state, revision, deck, history: [...state.history, entry] }
-})
+type ThemeChange = NonNullable<HistoryEntry['themeChange']>
+
+function commit(state: EditState, proposal: Proposal, label: string, theme?: { themeChange: ThemeChange }) {
+  return attempt(state, tx => {
+    const revision = state.revision + 1
+    const id = 'edit-' + revision
+    check(!state.history.some(h => h.id === id), '历史编号重复，请检查草稿。')
+    const { scope, changes } = tx.plan(proposal, id)
+    const metadata = theme ? { themeChange: tx.recolor(scope, theme.themeChange) } : {}
+    const { deck, inverse } = tx.finish()
+    const entry = { id, label, scope, changes, inverse, undone: false, ...metadata }
+    return { ...state, revision, deck, history: [...state.history, entry] }
+  })
+}
+
+export const apply: EditPort['apply'] = (state, proposal, label) => commit(state, proposal, label)
+
+export function recolor(state: EditState, proposal: Proposal, themeChange: ThemeChange): EditResult {
+  return commit(state, proposal, '整稿配色', { themeChange })
+}
 
 function toggle(state: EditState, id: string, undo: boolean) {
   return attempt(state, tx => {

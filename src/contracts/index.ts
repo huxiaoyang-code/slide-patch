@@ -1,0 +1,108 @@
+/** SlidePatch v1. Plain data except the injected ports. Use import type. */
+import type { ComponentType } from 'react'
+
+// All lengths including font size are in pt. Colors use #RRGGBB.
+export type Box = { x: number; y: number; w: number; h: number }
+export type Font = { fontSize: number; color: string; bold: boolean; fontFamily?: string }
+export type Align = 'left' | 'center' | 'right'
+export type Run = { text: string; style?: Partial<Font> }
+export type Paragraph = { runs: Run[]; align?: Align }
+export type FieldValues = {
+  text: string; fontSize: number; color: string; bold: boolean
+  align: Align; x: number; y: number; fill: string
+}
+export type Field = keyof FieldValues
+export type Shape = Box & {
+  id: string; name: string; editable: Field[]; fill?: string; rotation?: number
+  // The PPTX reader owns the opaque source mapping. Keep it JSON-serializable.
+  source?: Record<string, unknown>
+} & (
+  | { kind: 'text'; paragraphs: Paragraph[]; font: Font; align: Align;
+      padding?: [number, number, number, number]; vertical?: 'top' | 'middle' | 'bottom' }
+  | { kind: 'rect' | 'ellipse' }
+  | { kind: 'readonly'; reason: string; previewDataUrl?: string }
+)
+export type Slide = { id: string; background: string; shapes: Shape[] }
+export type Deck = { title: string; width: number; height: number; slides: Slide[]; warnings: string[] }
+export type Project = { deck: Deck; original?: Uint8Array }
+
+// 01 · imported files always retain the original bytes.
+export interface PptxPort {
+  openPptx(bytes: Uint8Array): Promise<Project>
+  exportPptx(project: Project): Promise<Uint8Array>
+}
+
+// 02 · slide + shape locate the object. UTF-16 offsets [start, end) refer to
+// concatenated runs, with a single LF between paragraphs and no trailing LF.
+export type Target = { slideId: string; shapeId: string }
+export type Selection = Target & { range?: { start: number; end: number } }
+export type Lock = Target & { kind: 'all' | 'content' | 'style' | 'position' }
+  | (Target & { kind: 'literal'; value: string })
+export type Grant = { id: string; target: Selection; field: Field }
+export type Scope = { revision: number; grants: Grant[] }
+export type Change = { grantId: string; value: string | number | boolean }
+export type Proposal = { scope: Scope; changes: Change[] }
+export type HistoryEntry = {
+  id: string; label: string; undone: boolean; changes: Change[]; scope: Scope
+  // Engine-owned, serializable inverse data.
+  inverse: unknown
+}
+export type EditState = { deck: Deck; revision: number; locks: Lock[]; history: HistoryEntry[] }
+export type EditResult = { ok: true; state: EditState } | { ok: false; reason: string }
+export interface EditPort {
+  preview(state: EditState, proposal: Proposal): EditResult
+  apply(state: EditState, proposal: Proposal, label: string): EditResult
+  undo(state: EditState, entryId: string): EditResult
+  redo(state: EditState, entryId: string): EditResult
+}
+
+// 03 · controlled components, no deck mutations.
+export type FrameProps = Pick<Deck, 'width' | 'height'> & { slide: Slide }
+export type CanvasProps = FrameProps & {
+  selection: Selection[]; locks: Lock[]
+  onSelect(next: Selection[]): void
+  onRequestAI(next: Selection[]): void
+  onOverflow?(shapeIds: string[]): void
+}
+export type CanvasPort = {
+  SlideCanvas: ComponentType<CanvasProps>; Thumbnail: ComponentType<FrameProps>
+}
+
+// 04 → 05 · data before layout. A metric is sourced from user material.
+export type PageKind = 'cover' | 'points' | 'comparison' | 'metrics' | 'timeline' | 'summary'
+export type PageItem = { label: string; detail: string; value?: string }
+export type PagePlan = { kind: PageKind; title: string; subtitle?: string; items: PageItem[] }
+export type Plan = { title: string; pages: PagePlan[] }
+export type GenerateRequest = { material: string; audience: string; pageCount: number }
+export type RewriteRequest = {
+  instruction: string; context?: string
+  targets: { grantId: string; text: string; protectedLiterals: string[] }[]
+}
+export type Usage = { quotaConsumed?: number; outputTokens?: number; latencyMs?: number }
+export type Complete = (request: {
+  messages: { role: 'user' | 'assistant' | 'system'; content: string }[]
+  maxTokens: number; systemPrompt?: string; temperature?: number; thinking?: boolean
+}) => Promise<unknown>
+export interface AiPort {
+  generate(request: GenerateRequest): Promise<Plan>
+  rewrite(request: RewriteRequest): Promise<{ grantId: string; value: string }[]>
+}
+export type CreateAI = (complete: Complete, onUsage?: (usage: Usage) => void) => AiPort
+export type ThemeId = 'light' | 'dark'
+export interface LayoutPort {
+  layout(plan: Plan, theme: ThemeId): Deck
+}
+
+// 06 · UI coordinates user actions. Host integration supplies every dependency.
+export type DraftInfo = { id: string; title: string; updatedAt: number }
+export type Draft = DraftInfo & { state: EditState; original?: Uint8Array; slideId: string }
+export interface DraftPort {
+  list(): Promise<DraftInfo[]>
+  load(id: string): Promise<Draft>
+  save(draft: Draft): Promise<void>
+}
+export type StudioProps = {
+  canvas: CanvasPort; pptx: PptxPort; edits: EditPort; ai: AiPort; layout: LayoutPort
+  drafts: DraftPort; example: () => Project
+  download(bytes: Uint8Array, filename: string): Promise<void>
+}

@@ -17,6 +17,11 @@ const extension = (file: File) => file.name.split('.').pop()!.toLowerCase()
 const privateFolder = /^(?:node_modules|__macosx|__pycache__|dist|vendor|build|\$recycle\.bin)$/i
 const privateFile = /^(?:~\$|~|credentials?[._-]|secrets?[._-]|passwords?[._-]|id_rsa[._-]|api[_-]?keys?[._-])/i
 
+export function visiblePath(file: File) {
+  const path = (file.webkitRelativePath || file.name).replaceAll('\\', '/')
+  return !privateFile.test(file.name) && !path.split('/').some(part => !part || part.startsWith('.') || privateFolder.test(part))
+}
+
 // Never use file paths as source material. Only the checklist may display them.
 export function listSources(input: File[], previous: SourceFile[]) {
   const entries = previous.slice()
@@ -25,10 +30,8 @@ export function listSources(input: File[], previous: SourceFile[]) {
   const eligible: SourceFile[] = []
   for (const file of input) {
     const path = (file.webkitRelativePath || file.name).replaceAll('\\', '/')
-    const parts = path.split('/')
     const ext = extension(file)
-    if (parts.some(part => !part || part.startsWith('.') || privateFolder.test(part))
-      || privateFile.test(file.name) || !file.name.includes('.') || !formats.split(',').includes('.' + ext)) {
+    if (!visiblePath(file) || !file.name.includes('.') || !formats.split(',').includes('.' + ext)) {
       excluded++
       continue
     }

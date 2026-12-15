@@ -1,6 +1,8 @@
 import JSZip from 'jszip'
 import PptxGenJS from 'pptxgenjs'
-import type { Deck, Shape } from '../contracts'
+import type { Deck, PhotoSource, Shape } from '../contracts'
+import { isPhotoDataUrl } from '../photos/raster'
+import { photoSourceUrl } from '../photos/sourceUrl'
 import { escapeText, parseXml, Patches } from './xml'
 
 type TextShape = Extract<Shape, { kind: 'text' }>
@@ -15,6 +17,20 @@ function rgb(value: string) {
 function checked(value: string) {
   escapeText(value)
   return value
+}
+
+function photoNotes(sources: PhotoSource[], page: number) {
+  const lines: string[] = []
+  for (const source of sources) {
+    if (source.page !== page) continue
+    const url = photoSourceUrl(source.url)
+    if (!url) continue
+    lines.push('配图来源：' + source.title, url)
+    if (source.license) lines.push('授权信息：' + source.license)
+  }
+  // PptxGenJS escapes notes as plain text. Drop illegal XML characters
+  // from third-party labels without making the rest of the deck unusable.
+  return lines.join('\n').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]/gu, '')
 }
 
 function textRuns(shape: TextShape): PptxGenJS.TextProps[] {
@@ -77,7 +93,7 @@ export async function generatePptx(deck: Deck): Promise<Uint8Array> {
     page.background = { color: rgb(slide.background) }
     let hasRichText = false
     for (const shape of slide.shapes) {
-      if (shape.kind === 'readonly' || shape.source) {
+      if (shape.source !== undefined || (shape.kind === 'readonly' && shape.previewKind !== 'generated-photo')) {
         throw Error('缺少原始 PPTX，无法保留导入对象。请重新导入原件。')
       }
       const { x, y, w, h, rotation } = shape
@@ -89,7 +105,11 @@ export async function generatePptx(deck: Deck): Promise<Uint8Array> {
         x: x / 72, y: y / 72, w: w / 72, h: h / 72,
         fill: shape.fill === undefined ? undefined : { color: rgb(shape.fill) },
       }
-      if (shape.kind === 'text') {
+      if (shape.kind === 'readonly') {
+        if (w === 0 || h === 0 || !isPhotoDataUrl(shape.previewDataUrl))
+          throw Error('第 ' + (index + 1) + ' 页配图无效，请重新选择图片。')
+        page.addImage({ ...box, data: shape.previewDataUrl })
+      } else if (shape.kind === 'text') {
         hasRichText ||= shape.paragraphs.some(p => p.runs.length > 1)
         const [top, right, bottom, left] = shape.padding ?? [0, 0, 0, 0]
         page.addText(textRuns(shape), {
@@ -100,6 +120,10 @@ export async function generatePptx(deck: Deck): Promise<Uint8Array> {
       } else {
         page.addShape(shape.kind, box)
       }
+    }
+    if (deck.photoSources?.length) {
+      const notes = photoNotes(deck.photoSources, index + 1)
+      if (notes) page.addNotes(notes)
     }
     if (hasRichText) multiRunSlides.push('ppt/slides/slide' + (index + 1) + '.xml')
   }

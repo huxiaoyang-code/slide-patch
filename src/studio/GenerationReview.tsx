@@ -1,9 +1,10 @@
+import type { Placement } from '../photos/planner'
 import { useState } from 'react'
 import type { GenerateRequest, Plan, ThemeId } from '../contracts'
 import { batchCount, callsPerRun } from '../ai/batches'
 import s from './studio.module.css'
 
-export type Checkpoint = { request: GenerateRequest; theme: ThemeId; plan: Plan }
+export type Checkpoint = { request: GenerateRequest; theme: ThemeId; photos: Placement[]; plan: Plan }
 
 type Props = {
   checkpoint: Checkpoint
@@ -29,6 +30,7 @@ export function GenerationReview({ checkpoint, resume, open, reset }: Props) {
   return <section className={s.generationReview} aria-label="已生成的页面">
     <h2>已生成 {pages.length} 页，目标 {target} 页</h2>
     <p>进度只保留在当前页面。刷新前请先进入编辑器保存草稿。</p>
+    {!!checkpoint.photos.length && <p>按最终顺序插入配图。若仅使用部分页面，超出页数的图片会跳过。</p>}
     {overflow ? <>
       <p>取消勾选多出的 {-missing} 页，或保留全部内容。无需再次调用 AI。</p>
       <div className={s.pageChoices}>

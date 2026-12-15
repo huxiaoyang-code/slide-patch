@@ -4,6 +4,18 @@
   "optional_executas": [],
   "ui": {
     "bundle": { "format": "static-spa", "entry": "index.html" },
+    "csp_overrides": {
+      "connect-src": [
+        "https://commons.wikimedia.org", "https://upload.wikimedia.org",
+        "https://5244841125c1e42784f5bda924751be6.r2.cloudflarestorage.com"
+      ],
+      "img-src": [
+        "https://encrypted-tbn0.gstatic.com", "https://encrypted-tbn1.gstatic.com",
+        "https://encrypted-tbn2.gstatic.com", "https://encrypted-tbn3.gstatic.com",
+        "https://tse1.mm.bing.net", "https://tse2.mm.bing.net",
+        "https://tse3.mm.bing.net", "https://tse4.mm.bing.net"
+      ]
+    },
     "views": [
       {
         "name": "main",

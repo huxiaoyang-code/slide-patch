@@ -3,6 +3,7 @@ import {
   ArrowRight, Check, ChevronRight, History, Info, LoaderCircle, LockKeyhole,
   MousePointer2, PencilLine, Plus, Redo2, SlidersHorizontal, Sparkles, Type, Undo2, X,
 } from 'lucide-react'
+import { photoSourceUrl } from '../photos/sourceUrl'
 import type { EditState, Field, FieldValues, Lock, Selection, Shape, Slide } from '../contracts'
 import {
   fieldNames, lockNames, objectAt, protectedBy, sameObject, selectionText, textOf, unavailable,
@@ -59,6 +60,13 @@ export function Inspector(props: Props) {
         <p className={s.muted}>可编辑 {state.deck.slides.reduce((n, p) => n + p.shapes.length, 0) - limited.length} 个
           <span> · 只读 {limited.length} 个</span></p>
         {state.deck.warnings.map((warning, i) => <p key={i} className={s.warning}>{warning}</p>)}
+        {!!state.deck.photoSources?.length && <h3>配图来源</h3>}
+        {state.deck.photoSources?.map(item => <div className={s.entry} key={item.page}>
+          <div>第 {item.page} 页 · {item.title}
+            <small>{item.license || '请在原网页核实使用许可。'}</small>
+            {photoSourceUrl(item.url) && <a href={photoSourceUrl(item.url)} target="_blank" rel="noreferrer noopener">原网页</a>}
+          </div>
+        </div>)}
         {limited.map(({ page, item }) => <div key={page + ':' + item.id} className={s.entry}>
           <div>第 {page} 页 · {item.name}<small>{item.kind === 'readonly' ? item.reason : '未开放可编辑属性'}</small></div>
         </div>)}

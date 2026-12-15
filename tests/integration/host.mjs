@@ -43,6 +43,7 @@ export async function runHost(live, flow, test) {
     : reply('门店升级进度为', [{ grantId: grant, value: '门店升级进度为' }])) + '\n')
   const cli = spawn(process.execPath, [
     'node_modules/@anna-ai/cli/dist/cli.js', 'dev', '--no-watch', '--slug', 'slide-patch', '--port', String(port),
+    ...live && flow === 'photos' ? ['--web', 'real'] : [],
     ...live ? ['--llm-account', 'https://staging.anna.partners'] : ['--mock-llm', mock],
   ], { windowsHide: true, env: { ...process.env, NO_COLOR: '1' } })
   let browser, page
@@ -75,7 +76,11 @@ export async function runHost(live, flow, test) {
     page.setDefaultTimeout(7500)
     await page.route('**/*', route => {
       const url = new URL(route.request().url())
-      return url.origin === origin ? route.continue() : route.abort()
+      const photo = live && flow === 'photos' && (
+        url.origin === 'https://commons.wikimedia.org' || url.origin === 'https://upload.wikimedia.org' ||
+        url.origin === 'https://5244841125c1e42784f5bda924751be6.r2.cloudflarestorage.com' ||
+        /^https:\/\/(?:encrypted-tbn[0-3]\.gstatic\.com|tse[1-4]\.mm\.bing\.net)$/.test(url.origin))
+      return url.origin === origin || photo ? route.continue() : route.abort()
     })
     const frame = page.frameLocator('iframe#app')
     const ready = async () => {

@@ -51,6 +51,10 @@ export function colorChanges(state: EditState, after: ThemeId, page: number) {
   const preview = { ...state.deck.slides[page], background: to.background, shapes: [] as Shape[] }
   for (const [i, slide] of state.deck.slides.entries()) {
     for (const shape of slide.shapes) {
+      if (shape.kind === 'readonly' && shape.previewKind === 'generated-photo') {
+        if (i === page) preview.shapes.push(shape)
+        continue
+      }
       const role = shape.paletteRole as Role | undefined
       const field = shape.kind === 'text' ? 'color' : 'fill'
       const target = { slideId: slide.id, shapeId: shape.id }

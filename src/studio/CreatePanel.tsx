@@ -1,19 +1,22 @@
 import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, FileText, FolderOpen, Files, ShieldCheck, Sparkles, X } from 'lucide-react'
+import { ArrowLeft, FileText, FolderOpen, Files, ShieldCheck, Search, Sparkles, X } from 'lucide-react'
+import { imageFormats, PhotoPanel, usePhotos } from './Photos'
+import { imageRequest, type Placement } from '../photos/planner'
 import { ColorPicker, useColors } from './Colors'
 import { batchCount, callsPerRun } from '../ai/batches'
-import type { GenerateRequest, ThemeId } from '../contracts'
+import type { GenerateRequest, ThemeId, PhotoPort } from '../contracts'
 import { canSelect, formats, listSources, prepareSources, readSource, type SourceFile } from '../sources'
 import s from './studio.module.css'
 import c from './create.module.css'
 
 type Props = {
+  port?: PhotoPort
   busy: boolean
   back(): void
-  generate(request: GenerateRequest, theme: ThemeId): void
+  generate(request: GenerateRequest, theme: ThemeId, photos: Placement[]): void
 }
 
-export function CreatePanel({ busy, back, generate }: Props) {
+export function CreatePanel({ busy, back, generate, port }: Props) {
   const [material, setMaterial] = useState('')
   const [audience, setAudience] = useState('')
   const [pageInput, setPageInput] = useState('6')
@@ -27,15 +30,19 @@ export function CreatePanel({ busy, back, generate }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const selected = rows.filter(r => r.checked)
   const pending = selected.find(r => !r.text)?.file
-  const active = !!(rows.length || notice)
   // Reject exponent syntax such as "1e3" before it can trigger paid requests.
   const pageCount = /^[0-9]+$/.test(pageInput) ? Number(pageInput) : 0
+  const photos = usePhotos(pageCount)
+  const active = !!(rows.length || (notice && !photos.folder.length && !photos.items.length))
+  const [show, setShow] = useState(false)
+  const hint = imageRequest(material)
+  const wantsPhoto = hint !== undefined && !photos.items.length
   const pageError = !pageCount ? '页数请填写大于 0 的整数，例如 12。'
     : !Number.isSafeInteger(pageCount) ? '页数过大，浏览器无法精确表示，请输入较小的页数。' : ''
   const batches = pageError ? 0 : batchCount(pageCount)
   const tooLong = material.trim().length > (active ? 1000 : 12000)
   const instruction = useDeferredValue(material.trim())
-  const ready = colors.valid && !pageError && !!material.trim() && !tooLong && !busy &&
+  const ready = !photos.issue && !photos.busy && !show && colors.valid && !pageError && !!material.trim() && !tooLong && !busy &&
     (!active || (!!selected.length && !pending && instruction === material.trim()))
 
   // Read one at a time. A cleared folder, a deselected file or a closed form
@@ -64,8 +71,10 @@ export function CreatePanel({ busy, back, generate }: Props) {
 
   function add(input: HTMLInputElement) {
     if (!input.files?.length || busy) return
-    const list = listSources(Array.from(input.files), rows)
+    const documents = photos.collect(Array.from(input.files), input === folder.current)
     input.value = ''
+    if (!documents.length) return
+    const list = listSources(documents, rows)
     setRows(list.entries)
     setNotice(list.notice)
   }
@@ -83,7 +92,7 @@ export function CreatePanel({ busy, back, generate }: Props) {
     generate({
       material: material.trim(), audience: audience.trim() || '根据演示要求与内容判断合适的听众',
       pageCount, ...(active ? { sources } : {}),
-    }, colors.theme)
+    }, colors.theme, photos.items)
   }
 
   return <form className={s.create} onSubmit={e => { e.preventDefault(); submit() }}>
@@ -93,24 +102,25 @@ export function CreatePanel({ busy, back, generate }: Props) {
       <section className={c.sources} aria-label="原始资料">
         <div className={c.line}>
           <h2>原始资料</h2>
-          {active ? <button type="button" className={s.ghost} onClick={clear}>清空资料</button>
+          {active || notice ? <button type="button" className={s.ghost} onClick={clear}>清空资料</button>
             : <small>可选</small>}
         </div>
         <input hidden ref={el => { folder.current = el; el?.setAttribute('webkitdirectory', '') }}
           type="file" multiple aria-label="选择本地文件夹" onChange={e => add(e.target)} />
         <input hidden ref={files} type="file" multiple aria-label="选择本地资料文件"
-          accept={formats} onChange={e => add(e.target)} />
+          accept={formats + ',' + imageFormats} onChange={e => add(e.target)} />
         <div className={active ? c.compact : c.picker}>
           {!active && <span className={c.symbol}><FolderOpen /></span>}
           {!active && <strong>把一组资料整理成演示文稿</strong>}
           <div className={c.controls}>
-            {folderAvailable && <button className={c.folder} type="button" onClick={() => folder.current?.click()}>
+            {folderAvailable && <button className={c.folder} type="button" disabled={photos.busy} onClick={() => folder.current?.click()}>
               <FolderOpen />添加文件夹</button>}
-            <button className={s.outline} type="button" onClick={() => files.current?.click()}>
+            <button className={s.outline} type="button" disabled={photos.busy} onClick={() => files.current?.click()}>
               <Files />添加文件</button>
           </div>
           {!active && <small>支持 DOCX、XLSX、PPTX、文本型 PDF<br />以及 TXT、Markdown、CSV、TSV</small>}
         </div>
+        {!active && notice && <div className={c.hint} role="status">{notice}</div>}
         {active && <>
           <div className={c.line} role="status">
             <strong>{pending ? '正在读取资料…' : '已选 ' + selected.length + ' 份 · ' + total + ' 字'}</strong>
@@ -145,6 +155,7 @@ export function CreatePanel({ busy, back, generate }: Props) {
           </div>}
         </>}
         <div className={c.privacy}><ShieldCheck /><small>在本机提取文字。点击生成后，所选资料的预览文字和演示要求会发送给 Anna AI。原文件、文件名和路径不会上传。</small></div>
+        <PhotoPanel port={port} photos={photos} hint={hint} show={show} toggle={setShow} />
       </section>
       <div className={c.settings}>
         <label>{active ? '一句话描述演示要求' : '主题或材料'}
@@ -170,8 +181,13 @@ export function CreatePanel({ busy, back, generate }: Props) {
           </small>
         </div>
         <ColorPicker choice={colors} creating />
-        <button type="submit" className={s.primary} disabled={!ready}>
-          <Sparkles />{pageError ? '生成演示文稿' : '生成 ' + pageCount + ' 页演示文稿'}
+        {wantsPhoto && <>
+          <small>你提到了配图。请先{port && '搜索选图或'}添加本地图片，指定每张图放在哪一页。</small>
+          {port && <button type="button" className={s.primary} disabled={photos.busy} onClick={() => setShow(true)}>
+            <Search />搜索并选择图片</button>}
+        </>}
+        <button type="submit" className={wantsPhoto ? s.outline : s.primary} disabled={!ready}>
+          <Sparkles />{pageError ? '生成演示文稿' : wantsPhoto ? '仅生成 ' + pageCount + ' 页文字稿' : '生成 ' + pageCount + ' 页演示文稿'}
         </button>
       </div>
     </fieldset>

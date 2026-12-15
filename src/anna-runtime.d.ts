@@ -4,6 +4,7 @@ declare module '@anna-ai/app-runtime' {
     static connect(): Promise<AnnaAppRuntime>
     readonly app: { id: number; slug?: string; name?: string } | null
     readonly llm: import('./model').HostLlm
+    readonly web?: import('./photos/web').HostWeb
     readonly storage: import('./drafts').NamespaceStorage
     readonly windowUuid: string
   }

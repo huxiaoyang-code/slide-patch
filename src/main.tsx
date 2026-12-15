@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { connectAnna } from './anna'
 import { modelCompletion } from './model'
 import { createAI } from './ai'
+import { createPhotos } from './photos/web'
 import * as canvas from './canvas'
 import * as edits from './edits'
 import * as layout from './layout'
@@ -40,7 +41,8 @@ connectAnna().then(anna => {
   root.render(
     <Boundary>
       <main data-host="ready">
-        <Studio {...{ ai, canvas, drafts, edits, layout, pptx, download, example }} />
+      <Studio {...{ ai, canvas, drafts, edits, layout, pptx, download, example }}
+        photos={anna.web && createPhotos(anna.web)} />
       </main>
     </Boundary>,
   )

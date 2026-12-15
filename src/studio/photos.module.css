@@ -1,0 +1,56 @@
+.panel {
+  display: grid; gap: 10px; min-width: 0; border-top: 1px solid var(--line); padding-top: 15px;
+}
+.line, .buttons, .fromFolder, .search { display: flex; align-items: center; gap: 8px; }
+.line { justify-content: space-between; }
+.line, .buttons { flex-wrap: wrap; }
+.fromFolder { align-items: flex-end; }
+.fromFolder label { min-width: 0; flex: 1; }
+.fromFolder select { padding: 6px 8px; text-overflow: ellipsis; }
+.list { max-height: 222px; overflow: auto; padding: 1px 3px; }
+.photo {
+  display: grid; grid-template-columns: 70px minmax(0, 1fr) auto auto;
+  gap: 10px; align-items: center; font-size: 13px; padding: 8px 0;
+}
+.photo + .photo { border-top: 1px solid var(--line); }
+.photo img { width: 70px; height: 50px; object-fit: contain; background: #f4f6fa; border-radius: 6px; }
+.photo strong, .hit strong, .hit a, .hit small {
+  display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.photo label { display: flex; align-items: center; font-weight: 400; gap: 5px; }
+.photo input { width: 52px; padding: 4px; text-align: center; }
+.panel .note { color: #925116; }
+.modal {
+  width: min(910px, 94vw); max-height: 92dvh; color: var(--ink); padding: 22px; border-radius: 16px;
+  border: 0; box-shadow: 0 18px 66px #14284926;
+}
+.modal[open] { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.modal small { overflow-wrap: anywhere; }
+.modal::backdrop { background: #18253c62; }
+.search .scope { width: 144px; flex-shrink: 0; }
+.search button { min-height: 42px; min-width: 90px; }
+.results {
+  display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  overflow: auto; max-height: 54dvh; padding: 2px;
+}
+.hit {
+  display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr); gap: 5px;
+  border: 1px solid var(--line); border-radius: 10px; padding: 9px; font-size: 13px;
+}
+.hit button { margin-top: 4px; }
+.panel a { text-decoration: none; color: var(--blue); font-size: 12px; }
+.panel a:hover { text-decoration: underline; }
+.preview {
+  position: relative; aspect-ratio: 16/9; border-radius: 6px; overflow: hidden; display: grid;
+  place-items: center; color: var(--dim); background: #f1f4f9;
+}
+.preview img { position: absolute; inset: 0; height: 100%; width: 100%; object-fit: contain; background: inherit; }
+@media (max-width: 460px) {
+  .photo { grid-template-columns: 46px minmax(0, 1fr) auto auto; gap: 5px; }
+  .search { flex-wrap: wrap; }
+  .search .scope { width: 100%; }
+  .search input { flex: 1; }
+  .photo img { width: 46px; }
+  .photo input { width: 40px; }
+  .modal { padding: 14px; }
+}

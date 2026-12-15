@@ -14,8 +14,8 @@
 .line, .row { justify-content: space-between; }
 .line strong { font-size: 13px; }
 .picker {
-  display: grid; justify-items: center; align-content: center; gap: 16px; background: #f7faff;
-  padding: 28px 12px; text-align: center; border: 1px dashed #b9cdee; border-radius: 12px;
+  display: grid; justify-items: center; align-content: center; gap: 10px; background: #f7faff;
+  padding: 16px 12px; text-align: center; border: 1px dashed #b9cdee; border-radius: 12px;
 }
 .symbol {
   display: grid; place-items: center; color: var(--blue); background: #e3edff;
@@ -50,6 +50,10 @@
 .preview pre {
   font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; margin: 16px 0 0;
   background: #f6f8fb; max-height: 56vh; overflow: auto; padding: 14px; border-radius: 10px;
+}
+@media (max-height: 860px) {
+  .symbol { display: none; }
+  .sources { gap: 11px; }
 }
 @media (max-width: 760px) {
   .columns { grid-template-columns: minmax(0, 1fr); }

@@ -41,7 +41,21 @@ function lines(text: string, width: number): number {
   return count
 }
 
+const lineHeight = 1.4
+
 export function fits(text: string, w: number, h: number, size: number, single = false): boolean {
   const n = lines(text, w / size)
-  return (!single || n === 1) && n * size * 1.4 <= h
+  return (!single || n === 1) && n * size * lineHeight <= h
+}
+
+export function textHeight(text: string, w: number, size: number): number {
+  return Math.ceil(lines(text, w / size) * size * lineHeight)
+}
+
+// Avoid a stray final word or character when a modest reduction can save a
+// line. Within the given range, keep the largest size with the fewest lines.
+export function compactSize(text: string, w: number, size: number, min: number): number {
+  const target = lines(text, w / min)
+  while (size > min && lines(text, w / size) > target) size--
+  return size
 }

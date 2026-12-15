@@ -3,6 +3,7 @@ import { list } from './lists'
 import { metrics } from './metrics'
 import { Page } from './page'
 import { palette } from './palette'
+import { illustrated } from './photo'
 import { closing, cover, heading } from './structure'
 
 export function layout(plan: Plan, theme: ThemeId): Deck {
@@ -18,7 +19,8 @@ export function layout(plan: Plan, theme: ThemeId): Deck {
       warnings.push('第 ' + (index + 1) + ' 页缺少可核实的数值，已按要点展示，请复核原始资料。')
     }
     const p = new Page(data, colors, dark, index + 1)
-    switch (data.kind) {
+    if (data.photo) illustrated(p, data.photo)
+    else switch (data.kind) {
       case 'cover': cover(p); break
       case 'summary': closing(p); break
       case 'metrics': metrics(p, heading(p)); break

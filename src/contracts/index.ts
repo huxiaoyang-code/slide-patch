@@ -22,10 +22,14 @@ export type Shape = Box & {
   | { kind: 'text'; paragraphs: Paragraph[]; font: Font; align: Align;
       padding?: [number, number, number, number]; vertical?: 'top' | 'middle' | 'bottom' }
   | { kind: 'rect' | 'ellipse' }
-  | { kind: 'readonly'; reason: string; previewDataUrl?: string; previewKind?: 'generated-table' }
+  | { kind: 'readonly'; reason: string; previewDataUrl?: string; previewKind?: 'generated-table' | 'generated-photo' }
 )
 export type Slide = { id: string; background: string; shapes: Shape[] }
-export type Deck = { title: string; width: number; height: number; slides: Slide[]; warnings: string[]; theme?: ThemeId }
+export type PhotoSource = { page: number; url: string; title: string; license?: string }
+export type Deck = {
+  title: string; width: number; height: number; slides: Slide[]; warnings: string[]; theme?: ThemeId
+  photoSources?: PhotoSource[]
+}
 export type Project = { deck: Deck; original?: Uint8Array }
 
 // 01 · imported files always retain the original bytes.
@@ -76,7 +80,9 @@ export type CanvasPort = {
 // 04 → 05 · data before layout. A metric is sourced from user material.
 export type PageKind = 'cover' | 'points' | 'comparison' | 'metrics' | 'timeline' | 'summary'
 export type PageItem = { label: string; detail: string; value?: string }
-export type PagePlan = { kind: PageKind; title: string; subtitle?: string; items: PageItem[] }
+// Photos are assigned only after text generation, never serialized into an AI request.
+export type SlidePhoto = { dataUrl: string; width: number; height: number }
+export type PagePlan = { kind: PageKind; title: string; subtitle?: string; items: PageItem[]; photo?: SlidePhoto }
 export type Plan = { title: string; pages: PagePlan[] }
 export type GenerateRequest = {
   // With sources, material is the brief. Only the selected text excerpts supply facts.
@@ -118,6 +124,15 @@ export interface DraftPort {
 }
 export type StudioProps = {
   canvas: CanvasPort; pptx: PptxPort; edits: EditPort; ai: AiPort; layout: LayoutPort
+  photos?: PhotoPort
   drafts: DraftPort; example: () => Project
   download(bytes: Uint8Array, filename: string): Promise<void>
+}
+
+export type ImageCandidate = Omit<PhotoSource, 'page'> & {
+  image: string; thumbnail?: string; width?: number; height?: number
+}
+export type PhotoPort = {
+  search(query: string): Promise<{ items: ImageCandidate[]; cost?: number }>
+  download(item: ImageCandidate): Promise<{ file: Blob; cost?: number; license?: string }>
 }

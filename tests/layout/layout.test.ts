@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
-import type { Box, Deck, LayoutPort, PagePlan, Shape, Slide } from '../../src/contracts'
+import type { Box, Deck, LayoutPort, PagePlan, Shape, Slide, SlidePhoto } from '../../src/contracts'
 import * as module from '../../src/layout'
+import { palette, type PaletteRole } from '../../src/layout/palette'
 import { samplePlan } from '../shared/sample'
 import { densePlan, sparsePlan } from './plans'
 
@@ -22,10 +23,12 @@ function intersects(a: Box, b: Box) {
     && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 0.001
 }
 
-function checkShapes(slide: Slide) {
+function checkShapes(slide: Slide, photo?: SlidePhoto) {
   expect(new Set(slide.shapes.map(s => s.id)).size).toBe(slide.shapes.length)
   expect(slide.background).toMatch(/^#[\dA-F]{6}$/)
   const boxes: Box[] = []
+  const pictures = slide.shapes.filter(s => s.kind === 'readonly')
+  expect(pictures).toHaveLength(photo ? 1 : 0)
   for (const s of slide.shapes) {
     expect(s).not.toHaveProperty('source')
     expect(s.name).toBeTruthy()
@@ -38,6 +41,14 @@ function checkShapes(slide: Slide) {
       expect(s.font.color).toMatch(/^#[\dA-F]{6}$/)
       expect(boxes.some(other => intersects(s, other)), s.id).toBe(false)
       boxes.push(s)
+    } else if (s.kind === 'readonly') {
+      expect(s).toMatchObject({
+        id: slide.id + '-photo', name: '配图', reason: '配图只读', editable: [],
+        previewKind: 'generated-photo', previewDataUrl: photo!.dataUrl,
+      })
+      expect(s).not.toHaveProperty('paletteRole')
+      expect(s.w / s.h).toBeCloseTo(photo!.width / photo!.height, 10)
+      expect(slide.shapes.some(other => other !== s && intersects(s, other)), s.id).toBe(false)
     } else {
       expect(['rect', 'ellipse']).toContain(s.kind)
       expect(s.fill).toMatch(/^#[\dA-F]{6}$/)
@@ -46,6 +57,97 @@ function checkShapes(slide: Slide) {
     }
   }
 }
+
+// Layout needs only the intrinsic dimensions and an opaque reference. Decoding
+// and validating the image are handled by the photo import and export tests.
+const picture = (width: number, height: number) => ({ width, height, dataUrl: 'data:image/jpeg;base64,/9j/2Q==' })
+
+test.each([[1600, 900], [900, 1600], [1080, 1080]])(
+  'illustrated slides preserve proportions, editable copy and native theme roles at %i × %i',
+  (width, height) => {
+    const photo = picture(width, height)
+    const pages = [...samplePlan().pages, ...densePlan().pages].map(page => ({ ...page, photo }))
+    const plan = { title: '图文稿', pages }
+    const original = structuredClone(plan)
+    for (const mode of themes) {
+      const theme = { mode, accent: '#AD465E' }
+      const colors = palette(theme)
+      const deck = layout(plan, theme)
+      expect(deck.warnings).toEqual([])
+      deck.slides.forEach((slide, i) => {
+        checkShapes(slide, photo)
+        expect(textBoxes(slide).map(text)).toEqual(content(pages[i]))
+        expect(slide.shapes.some(s => s.fill === theme.accent)).toBe(true)
+        for (const s of slide.shapes) {
+          if (s.kind === 'readonly') continue
+          expect(s.kind === 'text' ? s.font.color : s.fill).toBe(colors[s.paletteRole as PaletteRole])
+        }
+      })
+    }
+    expect(plan).toEqual(original)
+  },
+)
+
+test('a photo changes only the assigned slide, including after unsupported numbers are downgraded', () => {
+  const plan = samplePlan()
+  plan.pages[3].items[0].value = '待补充'
+  const before = layout(plan, 'light')
+  plan.pages[3].photo = picture(720, 720)
+  const deck = layout(plan, 'light')
+  expect(deck.warnings).toEqual(before.warnings)
+  expect(deck.slides.filter((_, i) => i !== 3)).toEqual(before.slides.filter((_, i) => i !== 3))
+  checkShapes(deck.slides[3], plan.pages[3].photo)
+  expect(textBoxes(deck.slides[3]).map(text)).toEqual(textBoxes(before.slides[3]).map(text))
+})
+
+test('a landscape cover keeps an eleven-character title on two lines without adding breaks', () => {
+  const title = '企业品牌如何打造新叙事'
+  const photo = picture(1600, 900)
+  const deck = layout({ title, pages: [{ kind: 'cover', title, items: [], photo }] }, 'light')
+  checkShapes(deck.slides[0], photo)
+  const [heading] = textBoxes(deck.slides[0])
+  expect(text(heading)).toBe(title)
+  expect(heading.font.fontSize).toBeGreaterThanOrEqual(44)
+  expect(heading.h).toBeLessThanOrEqual(Math.ceil(heading.font.fontSize * 1.4 * 2))
+  expect(deck.warnings).toEqual([])
+})
+
+test('invalid photo dimensions cannot put non-finite coordinates in a draft', () => {
+  const plan = samplePlan()
+  for (const width of [0, -1, NaN, Infinity]) {
+    plan.pages[1].photo = picture(width, 720)
+    expect(() => layout(plan, 'light')).toThrow(/第 2 页.*尺寸无效/)
+  }
+})
+
+test('maximum-length Chinese copy fits beside a photo without dropping dates or figures', () => {
+  const plan = densePlan()
+  for (const page of plan.pages) {
+    page.title = '复核'.repeat(14)
+    page.subtitle = '材料'.repeat(24)
+    page.photo = picture(1200, 800)
+    for (const item of page.items) {
+      item.label = '标签'.repeat(6)
+      item.detail = '流程验收'.repeat(12)
+    }
+  }
+  const deck = layout(plan, 'dark')
+  expect(deck.warnings).toEqual([])
+  deck.slides.forEach((slide, i) => {
+    checkShapes(slide, plan.pages[i].photo)
+    expect(textBoxes(slide).map(text)).toEqual(content(plan.pages[i]))
+  })
+})
+
+test('photo layouts keep unusually long fields intact and warn at the type size floor', () => {
+  const page = samplePlan().pages[1]
+  page.photo = picture(1024, 768)
+  page.items[0].detail = '核对'.repeat(400)
+  const deck = layout({ title: page.title, pages: [page] }, 'light')
+  expect(deck.warnings).toEqual([expect.stringMatching(/第 1 项说明/)])
+  checkShapes(deck.slides[0], page.photo)
+  expect(textBoxes(deck.slides[0]).map(text)).toEqual(content(page))
+})
 
 for (const makePlan of [samplePlan, sparsePlan, densePlan]) {
   test(makePlan.name + ' preserves content, geometry and editable objects in both themes', () => {

@@ -1,4 +1,4 @@
-import type { Align, Box, PagePlan, Shape, Slide } from '../contracts'
+import type { Align, Box, PagePlan, Shape, Slide, SlidePhoto } from '../contracts'
 import type { Palette, PaletteRole } from './palette'
 import { fits } from './typography'
 
@@ -31,6 +31,13 @@ export class Page {
 
   warn(message: string) {
     this.warnings.push('第 ' + this.number + ' 页：' + message)
+  }
+
+  photo(photo: SlidePhoto, area: Box) {
+    this.graphics.push({
+      id: this.id + '-photo', name: '配图', kind: 'readonly', ...area, editable: [],
+      reason: '配图只读', previewKind: 'generated-photo', previewDataUrl: photo.dataUrl,
+    })
   }
 
   graphic(id: string, name: string, area: Box, paletteRole: PaletteRole, kind: 'rect' | 'ellipse' = 'rect') {

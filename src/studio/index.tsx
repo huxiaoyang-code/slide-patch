@@ -4,6 +4,7 @@ import {
   MonitorPlay, Presentation, Sparkles, X,
 } from 'lucide-react'
 import type { Draft, DraftInfo, GenerateRequest, Plan, StudioProps, ThemeId } from '../contracts'
+import { illustratedDeck, type Placement } from '../photos/planner'
 import { CreatePanel } from './CreatePanel'
 import { GenerationPause } from '../ai/batches'
 import { GenerationReview, type Checkpoint } from './GenerationReview'
@@ -88,12 +89,12 @@ function Home({ ports, open }: { ports: StudioProps; open(session: DocumentSessi
     })
   }
 
-  function generatedSession(plan: Plan, theme: ThemeId) {
-    const draft = newDraft({ deck: ports.layout.layout(plan, theme) })
+  function generatedSession(plan: Plan, theme: ThemeId, photos: Placement[]) {
+    const draft = newDraft({ deck: illustratedDeck(ports.layout, plan, theme, photos) })
     return { draft }
   }
 
-  function generate(request: GenerateRequest, theme: ThemeId, resume?: Plan) {
+  function generate(request: GenerateRequest, theme: ThemeId, photos: Placement[], resume?: Plan) {
     void run(request.sources ? '正在分析所选资料并生成演示文稿' : '正在生成演示文稿', async () => {
       const current = new AbortController()
       controller.current = current
@@ -102,16 +103,16 @@ function Home({ ports, open }: { ports: StudioProps; open(session: DocumentSessi
           signal: current.signal, resume,
           onProgress(first, last, completed) {
             if (current.signal.aborted) return
-            if (completed) setCheckpoint({ request, theme, plan: completed })
+            if (completed) setCheckpoint({ request, theme, photos, plan: completed })
             const range = first === last ? first : first + '–' + last
             setBusy('正在生成第 ' + range + ' 页，共 ' + request.pageCount + ' 页')
           },
         })
         current.signal.throwIfAborted()
-        return generatedSession(plan, theme)
+        return generatedSession(plan, theme, photos)
       } catch (e) {
         if (!current.signal.aborted && e instanceof GenerationPause) {
-          setCheckpoint({ request, theme, plan: e.plan })
+          setCheckpoint({ request, theme, photos, plan: e.plan })
         }
         throw e
       } finally {
@@ -143,7 +144,7 @@ function Home({ ports, open }: { ports: StudioProps; open(session: DocumentSessi
         <span className={s.logo}><Layers size={22} /></span>SlidePatch
       </header>
       <div className={creating ? s.createBody : s.homeBody}>
-        {creating ? <CreatePanel busy={!!busy || !!checkpoint} generate={generate}
+        {creating ? <CreatePanel port={ports.photos} busy={!!busy || !!checkpoint} generate={generate}
           back={() => { setCreating(false); setError('') }} /> : <>
           <h1>开始一份演示文稿</h1>
           <div className={s.actions}>
@@ -166,8 +167,8 @@ function Home({ ports, open }: { ports: StudioProps; open(session: DocumentSessi
         <div ref={feedback}>
           {error && <p role={checkpoint ? 'status' : 'alert'} className={checkpoint ? s.warning : s.error}>{error}</p>}
           {!busy && checkpoint && <GenerationReview checkpoint={checkpoint}
-            resume={() => generate(checkpoint.request, checkpoint.theme, checkpoint.plan)}
-            open={plan => void run('正在排版', async () => generatedSession(plan, checkpoint.theme))}
+            resume={() => generate(checkpoint.request, checkpoint.theme, checkpoint.photos, checkpoint.plan)}
+            open={plan => void run('正在排版', async () => generatedSession(plan, checkpoint.theme, checkpoint.photos))}
             reset={() => { setCheckpoint(undefined); setError('') }} />}
           {busy && <div className={s.loading} role="status">
             <LoaderCircle className={s.spin} />{busy}…

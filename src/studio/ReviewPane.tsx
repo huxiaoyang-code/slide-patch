@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { Check, LockKeyhole, PencilLine, RefreshCw, Sparkles, X } from 'lucide-react'
 import type { EditState } from '../contracts'
+import { ModelUsage } from './ModelUsage'
+import type { ModelReport } from './models'
 import { consentToFormat, objectAt, sameObject, type Review, type Suggestion } from './review'
 import s from './studio.module.css'
 
@@ -22,6 +24,7 @@ function difference(before: string, after: string) {
 type Props = {
   state: EditState
   review: Review
+  report?: ModelReport
   mixed?: boolean
   reason?: string
   update(next?: Review): void
@@ -29,7 +32,7 @@ type Props = {
   recheck(): void
 }
 
-export function ReviewPane({ state, review, reason, mixed, update, apply, recheck }: Props) {
+export function ReviewPane({ state, review, report, reason, mixed, update, apply, recheck }: Props) {
   const [editing, setEditing] = useState('')
   const { rows, scope } = review
   const count = rows.filter(r => r.checked).length
@@ -40,6 +43,7 @@ export function ReviewPane({ state, review, reason, mixed, update, apply, rechec
   return <>
     <div className={s.paneTitle}><Sparkles />审阅建议<small>{count} / {rows.length}</small></div>
     <div className={s.paneScroll}>
+      {!review.manual && <ModelUsage report={report} label="本次改写" />}
       {stale && <p role="status" className={s.warning}>已确认部分修改。剩余建议已过期，需重新核对范围和原文。</p>}
       {rows.map(row => {
         const id = row.grantId

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { chromium, expect } from '@playwright/test'
 import { createServer } from 'vite'
+import { modelChecks } from './modelChecks.mjs'
 
 const origin = 'http://127.0.0.1:5186'
 const server = await createServer({ server: { host: '127.0.0.1', port: 5186, strictPort: true } })
@@ -294,6 +295,8 @@ try {
   })
   assert.deepEqual(errors, [])
   console.log('PASS invalid counts blocked, editable page count, batch notice, generation received 17 pages and only the checked text')
+  await modelChecks(page)
+  assert.deepEqual(errors, [])
 } finally {
   await browser?.close()
   await server.close()

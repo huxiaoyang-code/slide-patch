@@ -3,11 +3,13 @@ import {
   ArrowLeft, ChevronLeft, ChevronRight, CircleAlert, Download, History, Info, Layers, PanelLeft,
   Redo2, Save, Sparkles, Undo2, X,
 } from 'lucide-react'
-import type { Draft, EditResult, Field, FieldValues, Lock, Selection, StudioProps } from '../contracts'
+import type { Draft, EditResult, Field, FieldValues, Lock, Selection } from '../contracts'
 import { palette } from '../layout/palette'
 import { ColorDialog } from './Colors'
 import { editableState } from './recolor'
 import colors from './colors.module.css'
+import { useModelChoice } from './ModelPicker'
+import { startReport, type ModelReport, type StudioPorts } from './models'
 import { Inspector, type Tab } from './Inspector'
 import { ReviewPane } from './ReviewPane'
 import {
@@ -19,13 +21,16 @@ import s from './studio.module.css'
 type Props = {
   initial: Draft
   saved: boolean
-  ports: StudioProps
+  ports: StudioPorts
+  generation?: ModelReport
   onHome(): void
 }
 type Notice = { text: string; error?: boolean }
 
-export function Editor({ initial, saved, ports, onHome }: Props) {
+export function Editor({ initial, saved, ports, generation, onHome }: Props) {
   const { edits, canvas: { SlideCanvas, Thumbnail } } = ports
+  const model = useModelChoice(ports.ai, 'rewrite')
+  const [lastRewrite, setLastRewrite] = useState<ModelReport>()
   const [state, setState] = useState(() => editableState(initial))
   const [choosingColors, setChoosingColors] = useState(false)
   const { deck, history, revision } = state
@@ -124,14 +129,17 @@ export function Editor({ initial, saved, ports, onHome }: Props) {
   }
 
   async function rewrite(includePage = false) {
-    if (waiting.current || review || !instruction.trim()) return
+    if (waiting.current || review || !instruction.trim() || model?.blocked) return
     waiting.current = true
     const id = ++requestId.current
     setNotice(undefined)
     try {
       const prepared = prepareRewrite(state, selection, instruction, includePage)
       setThinking(true)
-      const changes = await ports.ai.rewrite(prepared.request)
+      const tracking = startReport(model, next => {
+        if (id === requestId.current && waiting.current) setLastRewrite(next)
+      })
+      const changes = await ports.ai.rewrite(prepared.request, tracking?.controls)
       if (id !== requestId.current) return
       setReview(startReview(prepared, changes))
       setAfter(true)
@@ -328,11 +336,11 @@ export function Editor({ initial, saved, ports, onHome }: Props) {
           {overflowing && <div role="alert" className={s.warning}>本页文字可能溢出，请精简内容或单独调整字号。</div>}
         </div>
         <aside ref={inspector} tabIndex={-1} className={s.inspector} aria-label="编辑与审阅">
-          {review ? <ReviewPane state={state} review={review} update={updateReview} apply={accept}
+          {review ? <ReviewPane report={lastRewrite} state={state} review={review} update={updateReview} apply={accept}
             mixed={!!(preview && !preview.ok && preview.code === 'mixed-format')}
             reason={preview && !preview.ok ? preview.reason : undefined}
             recheck={() => { try { updateReview(reconfirm(state, review)) } catch (e) { fail(e) } }} />
-            : <Inspector {...{ state, slide, selection, tab, setTab, focus, thinking, instruction,
+            : <Inspector {...{ state, slide, selection, tab, setTab, focus, thinking, instruction, model, generation, lastRewrite,
               setInstruction, select, lock, modify, rewrite, stop, restore }} />}
         </aside>
       </div>

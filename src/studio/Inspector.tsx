@@ -3,6 +3,9 @@ import {
   ArrowRight, Check, ChevronRight, History, Info, LoaderCircle, LockKeyhole,
   MousePointer2, PencilLine, Plus, Redo2, SlidersHorizontal, Sparkles, Type, Undo2, X,
 } from 'lucide-react'
+import { ModelPicker, type Choice } from './ModelPicker'
+import { ModelUsage } from './ModelUsage'
+import type { ModelReport } from './models'
 import { photoSourceUrl } from '../photos/sourceUrl'
 import type { EditState, Field, FieldValues, Lock, Selection, Shape, Slide } from '../contracts'
 import {
@@ -18,6 +21,9 @@ type Props = {
   tab: Tab
   focus: number
   thinking: boolean
+  model?: Choice
+  generation?: ModelReport
+  lastRewrite?: ModelReport
   instruction: string
   setInstruction(text: string): void
   setTab(tab: Tab): void
@@ -56,6 +62,8 @@ export function Inspector(props: Props) {
           </button>
         </div>)}
       </> : <>
+        <ModelUsage report={props.generation} label="生成记录" />
+        <ModelUsage report={props.lastRewrite} label="最近一次改写" />
         <h3>文稿中的对象</h3>
         <p className={s.muted}>可编辑 {state.deck.slides.reduce((n, p) => n + p.shapes.length, 0) - limited.length} 个
           <span> · 只读 {limited.length} 个</span></p>
@@ -81,6 +89,7 @@ export function Inspector(props: Props) {
     </div>
     <div className={s.paneScroll}>
       {!shape ? <>
+        <ModelUsage report={props.generation} label="生成记录" />
         <div className={s.empty}>
           <MousePointer2 />
           <h3>选择要修改的内容</h3>
@@ -169,7 +178,7 @@ function LockPanel({ target, shape, state, lock, multi, thinking }: Props & {
   )
 }
 
-function Composer({ instruction, setInstruction, thinking, state, selection, rewrite, stop, focus }: Props) {
+function Composer({ instruction, setInstruction, thinking, state, selection, rewrite, stop, focus, model, lastRewrite }: Props) {
   const ref = useRef<HTMLTextAreaElement>(null)
   const [includePage, setIncludePage] = useState(false)
   const reason = unavailable(state, selection, 'text')
@@ -193,11 +202,13 @@ function Composer({ instruction, setInstruction, thinking, state, selection, rew
         <input type="checkbox" checked={includePage} disabled={thinking}
           onChange={e => setIncludePage(e.target.checked)} />附带同页上下文
       </label>
-      <button className={s.primary} disabled={thinking || !instruction.trim()}>
+      {model && <ModelPicker choice={model} disabled={thinking} />}
+      <button className={s.primary} disabled={thinking || !!model?.blocked || !instruction.trim()}>
         {thinking ? <><LoaderCircle className={s.spin} />正在生成…</> : <><Sparkles />生成建议</>}
       </button>
       {thinking && <button type="button" className={s.outline} onClick={stop}>停止等待</button>}
       <small>{includePage ? '另发送本页可读取文字的前 600 字供参考，仍只允许改写选区。' : '仅发送选中文字、选区内的保护原文与指令。'}确认前不会写入文稿。</small>
+      {!thinking && <ModelUsage report={lastRewrite} label="最近一次改写" />}
     </form>
   )
 }

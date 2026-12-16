@@ -2,6 +2,7 @@ import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'r
 import { ArrowLeft, FileText, FolderOpen, Files, ShieldCheck, Search, Sparkles, X } from 'lucide-react'
 import { imageFormats, PhotoPanel, usePhotos } from './Photos'
 import { imageRequest, type Placement } from '../photos/planner'
+import { ModelPicker, type Choice } from './ModelPicker'
 import { ColorPicker, useColors } from './Colors'
 import { batchCount, callsPerRun } from '../ai/batches'
 import type { GenerateRequest, ThemeId, PhotoPort } from '../contracts'
@@ -10,13 +11,14 @@ import s from './studio.module.css'
 import c from './create.module.css'
 
 type Props = {
+  model?: Choice
   port?: PhotoPort
   busy: boolean
   back(): void
   generate(request: GenerateRequest, theme: ThemeId, photos: Placement[]): void
 }
 
-export function CreatePanel({ busy, back, generate, port }: Props) {
+export function CreatePanel({ busy, back, generate, port, model }: Props) {
   const [material, setMaterial] = useState('')
   const [audience, setAudience] = useState('')
   const [pageInput, setPageInput] = useState('6')
@@ -42,7 +44,7 @@ export function CreatePanel({ busy, back, generate, port }: Props) {
   const batches = pageError ? 0 : batchCount(pageCount)
   const tooLong = material.trim().length > (active ? 1000 : 12000)
   const instruction = useDeferredValue(material.trim())
-  const ready = !photos.issue && !photos.busy && !show && colors.valid && !pageError && !!material.trim() && !tooLong && !busy &&
+  const ready = !model?.blocked && !photos.issue && !photos.busy && !show && colors.valid && !pageError && !!material.trim() && !tooLong && !busy &&
     (!active || (!!selected.length && !pending && instruction === material.trim()))
 
   // Read one at a time. A cleared folder, a deselected file or a closed form
@@ -186,6 +188,7 @@ export function CreatePanel({ busy, back, generate, port }: Props) {
           {port && <button type="button" className={s.primary} disabled={photos.busy} onClick={() => setShow(true)}>
             <Search />搜索并选择图片</button>}
         </>}
+        {model && <ModelPicker choice={model} disabled={busy} />}
         <button type="submit" className={wantsPhoto ? s.outline : s.primary} disabled={!ready}>
           <Sparkles />{pageError ? '生成演示文稿' : wantsPhoto ? '仅生成 ' + pageCount + ' 页文字稿' : '生成 ' + pageCount + ' 页演示文稿'}
         </button>

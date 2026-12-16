@@ -1,0 +1,73 @@
+.picker { min-width: 0; display: grid; gap: 5px; }
+.trigger {
+  display: flex; gap: 7px; width: 100%; min-width: 0; min-height: 39px; padding: 7px 10px; border: 1px solid #d8e0eb;
+  background: white; color: var(--dim); border-radius: 8px; white-space: nowrap;
+}
+.trigger:enabled:hover { border-color: #87aafb; background: #f8faff; }
+.trigger b { margin-left: auto; overflow: hidden; text-overflow: ellipsis; font-weight: 550; color: var(--ink); }
+.trigger small, .row em {
+  padding: 1px 6px; border-radius: 4px; font-size: 11px; font-style: normal;
+  font-weight: 500; color: #2159b6; background: var(--tint); white-space: nowrap;
+}
+.picker .issue { color: #8d490d; overflow-wrap: anywhere; }
+.dialog {
+  width: min(528px, 94vw); max-width: none; max-height: min(740px, 94dvh);
+  border: none; border-radius: 16px; padding: 0; color: var(--ink); background: white;
+  box-shadow: 0 20px 72px #10245233; text-align: left; overflow: hidden;
+}
+.dialog[open] { display: flex; flex-direction: column; }
+.dialog::backdrop { background: #10234560; }
+.top, .bottom, .line { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.top { padding: 14px 17px 12px 22px; }
+.body { min-height: 0; overflow: auto; padding: 2px 22px 16px; overscroll-behavior: contain; scrollbar-width: thin; }
+.line { margin-top: 6px; }
+.line:first-of-type { margin-top: 14px; }
+.line button[aria-pressed=true] { color: var(--blue); }
+.line button[aria-pressed=true] svg, .usage[open] summary > svg:last-child { transform: rotate(180deg); }
+.search { position: relative; flex: 1; }
+.search > svg { position: absolute; top: 50%; left: 11px; transform: translateY(-50%); color: var(--dim); }
+.dialog .search input[type=search] { padding: 7px 10px 7px 34px; font-size: 13px; }
+.options { display: grid; gap: 5px; margin: 10px 0 12px; }
+.options p { padding: 16px 10px; text-align: center; color: var(--dim); font-size: 13px; background: #f7f9fc; }
+.dialog .row {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center;
+  gap: 5px 11px; font-size: 14px; font-weight: 400; padding: 10px 12px;
+  border: 1px solid var(--line); border-radius: 9px; cursor: pointer; overflow-wrap: anywhere;
+}
+.dialog .row input[type=radio] {
+  width: 16px; height: 16px; padding: 0; margin: 0; accent-color: var(--blue); box-shadow: none;
+}
+.dialog .row input[type=radio]:focus-visible { outline: 2px solid #79a0ff; outline-offset: 2px; }
+.row strong { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 7px; font-weight: 600; }
+.row strong svg { color: var(--blue); }
+.row > span small { display: block; margin-top: 3px; font-weight: 400; }
+.row > small { font-variant-numeric: tabular-nums; }
+.dialog .row:hover { background: #f8faff; border-color: #afc5f7; }
+.dialog .row[data-active=true] { border-color: #5d8eff; background: #f1f6ff; }
+.dialog .row[data-unavailable=true] { color: var(--dim); background: #f7f8fb; border-color: transparent; cursor: default; }
+.dialog .row[data-unavailable=true] small { color: #8d490d; }
+.facts { grid-column: 2 / -1; display: grid; gap: 2px; font-size: 12px; color: #405574; margin-top: 2px; }
+.dialog .tip, .bottom small { font-size: 12px; color: var(--dim); line-height: 1.6; }
+.bottom { padding: 15px 22px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.bottom label { display: flex; align-items: center; gap: 6px; font-weight: 550; cursor: pointer; }
+.bottom small { display: block; margin-top: 3px; max-height: 40px; overflow: auto; }
+.usage {
+  margin: 0 0 14px; padding: 0 11px; border: 1px solid #dde6f5; border-radius: 9px;
+  background: #f6f9fe; overflow-wrap: anywhere; text-align: left; font-size: 12px; color: #4d6180;
+}
+.usage summary { display: flex; align-items: center; gap: 8px; padding: 10px 0; list-style: none; cursor: pointer; }
+.usage summary::-webkit-details-marker { display: none; }
+.usage summary > svg { flex: none; color: var(--blue); }
+.usage summary > svg:last-child { color: var(--dim); margin-left: auto; }
+.usage summary span span { display: block; margin-top: 2px; }
+.usage strong { color: var(--ink); font-weight: 600; font-size: 13px; }
+.usage em { margin-left: 6px; color: #985100; font-style: normal; }
+.usage > div { border-top: 1px solid #dae2f0; padding: 8px 0; }
+.usage small { display: block; margin-top: 5px; }
+.call { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 7px; color: var(--ink); padding: 4px 0; }
+@media (max-width: 540px) {
+  .body { padding: 2px 12px 12px; }
+  .top, .bottom { padding: 10px 12px; }
+  .dialog .row { gap: 4px 7px; padding: 10px; }
+  .dialog .row > small { grid-column: 2 / -1; }
+}

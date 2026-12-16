@@ -3,11 +3,14 @@ import {
   ArrowRight, ChevronRight, Clock3, FileUp, Layers, LoaderCircle,
   MonitorPlay, Presentation, Sparkles, X,
 } from 'lucide-react'
-import type { Draft, DraftInfo, GenerateRequest, Plan, StudioProps, ThemeId } from '../contracts'
+import type { Draft, DraftInfo, GenerateRequest, Plan, ThemeId } from '../contracts'
 import { illustratedDeck, type Placement } from '../photos/planner'
 import { CreatePanel } from './CreatePanel'
 import { GenerationPause } from '../ai/batches'
 import { GenerationReview, type Checkpoint } from './GenerationReview'
+import { useModelChoice } from './ModelPicker'
+import { ModelUsage } from './ModelUsage'
+import { startReport, type ModelReport, type StudioPorts } from './models'
 import { Editor } from './Editor'
 import { errorMessage, newDraft } from './review'
 import s from './studio.module.css'
@@ -15,22 +18,23 @@ import s from './studio.module.css'
 type DocumentSession = {
   draft: Draft
   saved?: boolean
+  generation?: ModelReport
 }
 
 // Switching projects unmounts all pending selection, request and review state together.
-export function Studio(ports: StudioProps) {
+export function Studio(ports: StudioPorts) {
   const [session, setSession] = useState<DocumentSession>()
   return (
     <div className={s.studio} lang="zh-CN">
       {session
         ? <Editor key={session.draft.id} ports={ports} initial={session.draft} saved={!!session.saved}
-          onHome={() => setSession(undefined)} />
+          generation={session.generation} onHome={() => setSession(undefined)} />
         : <Home ports={ports} open={setSession} />}
     </div>
   )
 }
 
-function Home({ ports, open }: { ports: StudioProps; open(session: DocumentSession): void }) {
+function Home({ ports, open }: { ports: StudioPorts; open(session: DocumentSession): void }) {
   const [recent, setRecent] = useState<DraftInfo[]>()
   const [listError, setListError] = useState('')
   const [refresh, setRefresh] = useState(0)
@@ -41,6 +45,8 @@ function Home({ ports, open }: { ports: StudioProps; open(session: DocumentSessi
   const file = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
   const [creating, setCreating] = useState(false)
+  const model = useModelChoice(ports.ai, 'generate', creating)
+  const [report, setReport] = useState<ModelReport>()
   const feedback = useRef<HTMLDivElement>(null)
   const [checkpoint, setCheckpoint] = useState<Checkpoint>()
   const controller = useRef<AbortController | null>(null)
@@ -89,9 +95,9 @@ function Home({ ports, open }: { ports: StudioProps; open(session: DocumentSessi
     })
   }
 
-  function generatedSession(plan: Plan, theme: ThemeId, photos: Placement[]) {
+  function generatedSession(plan: Plan, theme: ThemeId, photos: Placement[], generation?: ModelReport) {
     const draft = newDraft({ deck: illustratedDeck(ports.layout, plan, theme, photos) })
-    return { draft }
+    return { draft, generation }
   }
 
   function generate(request: GenerateRequest, theme: ThemeId, photos: Placement[], resume?: Plan) {
@@ -99,7 +105,11 @@ function Home({ ports, open }: { ports: StudioProps; open(session: DocumentSessi
       const current = new AbortController()
       controller.current = current
       try {
+        const tracking = startReport(model, next => {
+          if (controller.current === current && !current.signal.aborted) setReport(next)
+        }, resume ? report : undefined)
         const plan = await ports.ai.generate(request, {
+          ...tracking?.controls,
           signal: current.signal, resume,
           onProgress(first, last, completed) {
             if (current.signal.aborted) return
@@ -109,7 +119,7 @@ function Home({ ports, open }: { ports: StudioProps; open(session: DocumentSessi
           },
         })
         current.signal.throwIfAborted()
-        return generatedSession(plan, theme, photos)
+        return generatedSession(plan, theme, photos, tracking?.report)
       } catch (e) {
         if (!current.signal.aborted && e instanceof GenerationPause) {
           setCheckpoint({ request, theme, photos, plan: e.plan })
@@ -144,8 +154,8 @@ function Home({ ports, open }: { ports: StudioProps; open(session: DocumentSessi
         <span className={s.logo}><Layers size={22} /></span>SlidePatch
       </header>
       <div className={creating ? s.createBody : s.homeBody}>
-        {creating ? <CreatePanel port={ports.photos} busy={!!busy || !!checkpoint} generate={generate}
-          back={() => { setCreating(false); setError('') }} /> : <>
+        {creating ? <CreatePanel model={model} port={ports.photos} busy={!!busy || !!checkpoint} generate={generate}
+          back={() => { setCreating(false); setReport(undefined); setError('') }} /> : <>
           <h1>开始一份演示文稿</h1>
           <div className={s.actions}>
             <button className={s.new} disabled={!!busy} onClick={() => { setCreating(true); setError('') }}>
@@ -166,10 +176,11 @@ function Home({ ports, open }: { ports: StudioProps; open(session: DocumentSessi
         </>}
         <div ref={feedback}>
           {error && <p role={checkpoint ? 'status' : 'alert'} className={checkpoint ? s.warning : s.error}>{error}</p>}
+          {!busy && creating && <ModelUsage report={report} label="生成记录" />}
           {!busy && checkpoint && <GenerationReview checkpoint={checkpoint}
             resume={() => generate(checkpoint.request, checkpoint.theme, checkpoint.photos, checkpoint.plan)}
-            open={plan => void run('正在排版', async () => generatedSession(plan, checkpoint.theme, checkpoint.photos))}
-            reset={() => { setCheckpoint(undefined); setError('') }} />}
+            open={plan => void run('正在排版', async () => generatedSession(plan, checkpoint.theme, checkpoint.photos, report))}
+            reset={() => { setCheckpoint(undefined); setReport(undefined); setError('') }} />}
           {busy && <div className={s.loading} role="status">
             <LoaderCircle className={s.spin} />{busy}…
             <button className={s.ghost} onClick={stop}><X />停止等待</button>

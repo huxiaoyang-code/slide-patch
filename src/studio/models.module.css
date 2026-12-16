@@ -16,5 +16,5 @@
 }
 .receipt[data-warning=true] { background: #fff5e3; color: #874512; }
 .receipt[data-warning=true] summary { color: inherit; }
-aside > .receipt { flex: none; margin: 0; border-radius: 0; max-height: 28%; overflow: auto; }
+aside .receipt { margin: 0 0 12px; }
 .line { margin-top: 6px; border-top: 1px solid var(--line); padding-top: 6px; }

@@ -85,6 +85,28 @@ describe('用一句话和勾选的多份资料生成', () => {
 })
 
 describe('从材料生成完整大纲', () => {
+  test('区分配色与主题，保留指定标题、图片说明和长文字的创作空间', async () => {
+    const title = '看懂红色建筑'
+    const material = '做一份红色系城市导览，封面标题用“' + title + '”。搜索古城的图片。'
+    const plan = samplePlan()
+    plan.pages[0].title = title
+    plan.pages[0].subtitle = '城墙为什么是红色的'
+    const { ai, complete } = mockAI(reply(plan))
+    const result = await ai.generate({ ...request, material, photoGuide: {
+      choices: [{ id: 'img1', description: '城墙入口' }], fixedPages: [],
+    } })
+    expect(result.pages[0]).toEqual(plan.pages[0])
+    expect(complete).toHaveBeenCalledOnce()
+    const call = complete.mock.calls[0][0]
+    expect(JSON.parse(call.messages[0].content).material).toBe(material)
+    expect(call.systemPrompt).toContain('副标题、标签和正文都不要复述视觉要求')
+    expect(call.systemPrompt).toContain('保留用户明确指定的标题原文和主题本身的颜色词')
+    expect(call.systemPrompt).toContain('搜图和插图由工作台完成')
+    expect(call.systemPrompt).toContain('photoId')
+    expect(call.systemPrompt).toContain('必须是非空字符串')
+    expect(call.systemPrompt).not.toMatch(/\d+\s*字|城墙入口|看懂红色建筑/)
+  })
+
   test.each([5, 6, 10])('%i 页，按听众生成，主题和附带数据留在本地', async pageCount => {
     const plan = example(pageCount)
     const { ai, complete, onUsage } = mockAI(reply(plan))
@@ -132,7 +154,34 @@ describe('从材料生成完整大纲', () => {
     expect(complete).not.toHaveBeenCalled()
   })
 
+  test('首批同名空要点只纠正封面类型，原样保留副标题和配图编号', async () => {
+    const plan = samplePlan()
+    plan.pages[0].photoId = 'img1'
+    const mislabeled = structuredClone(plan)
+    mislabeled.pages[0].kind = 'points'
+    const { ai, complete } = mockAI(reply(mislabeled))
+    expect(await ai.generate({ ...request, photoGuide: {
+      choices: [{ id: 'img1', description: '门店外景' }], fixedPages: [],
+    } })).toEqual(plan)
+    expect(complete).toHaveBeenCalledOnce()
+  })
+
+  test.each(['单页正文', '只返回空要点', '续写首项'] as const)('%s不能把同名空要点当作封面', async scene => {
+    const plan = samplePlan()
+    const first = { kind: 'points', title: plan.title, items: [] }
+    const resume = scene === '续写首项' ? { title: plan.title, pages: plan.pages.slice(0, 4) } : undefined
+    const pages = resume ? [first, plan.pages.at(-1)] : [first]
+    const { ai, complete } = mockAI(reply({ title: plan.title, pages }))
+    await expect(ai.generate({ ...request, pageCount: scene === '单页正文' ? 1 : 6 }, { resume }))
+      .rejects.toThrow('$.pages[0].items')
+    expect(complete).toHaveBeenCalledOnce()
+  })
+
   const invalid: [string, (plan: Plan) => void][] = [
+    ['首项不同名空要点', p => { p.pages[0] = { kind: 'points', title: p.title + '摘要', items: [] } }],
+    ['正文同名空要点', p => { p.pages[1] = { kind: 'points', title: p.title, items: [] } }],
+    ['首项同名空指标', p => { p.pages[0].kind = 'metrics' }],
+    ['误标封面携带额外字段', p => Object.assign(p.pages[0], { kind: 'points', extra: true })],
     ['缺少封面', p => p.pages.reverse()],
     ['中间重复总结', p => { p.pages[1].kind = 'summary' }],
     ['封面带项目', p => p.pages[0].items.push(p.pages[1].items[0])],
@@ -153,6 +202,27 @@ describe('从材料生成完整大纲', () => {
     const { ai, complete } = mockAI(reply(plan))
     await expect(ai.generate(request)).rejects.toThrow()
     expect(complete).toHaveBeenCalledTimes(1)
+  })
+
+  test.each([
+    ['$.pages[0].subtitle', { subtitle: null }, '需要非空字符串'],
+    ['$.pages[0].kind', { kind: '私密材料' }, '版式'],
+    ['$.pages[0].items[0].detail', { items: [{ label: '私密材料', detail: ' ' }] }, '空白文字'],
+    ['$.pages[0].items[0]', { items: [{ label: '标签', detail: '内容', 私密材料: '私密材料' }] }, '未定义'],
+    ['$.pages[0].items', { items: [] }, '应有'],
+    ['$.pages[0].items[0].value', { kind: 'metrics' }, '缺少数值'],
+  ] as const)('续写失败精确指向本批 %s，不泄露响应或重试', async (path, patch, reason) => {
+    const resume = samplePlan()
+    resume.pages.pop()
+    const malformed = { ...resume.pages[1], ...patch }
+    const { ai, complete, onUsage } = mockAI(reply({ title: '私密材料', pages: [malformed] }))
+    const failure = ai.generate({ ...request, material: '私密材料' }, { resume })
+    await expect(failure).rejects.toThrow('第 6 页')
+    await expect(failure).rejects.toThrow(path)
+    await expect(failure).rejects.toThrow(reason)
+    await expect(failure).rejects.not.toThrow('私密材料')
+    expect(complete).toHaveBeenCalledOnce()
+    expect(onUsage).toHaveBeenCalledOnce()
   })
 })
 

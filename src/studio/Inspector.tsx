@@ -3,9 +3,10 @@ import {
   ArrowRight, Check, ChevronRight, History, Info, LoaderCircle, LockKeyhole,
   MousePointer2, PencilLine, Plus, Redo2, SlidersHorizontal, Sparkles, Type, Undo2, X,
 } from 'lucide-react'
+import { ModelReceipt } from './ModelReceipt'
 import { ModelPicker, type Picker } from './ModelPicker'
 import { photoSourceUrl } from '../photos/sourceUrl'
-import type { EditState, Field, FieldValues, Lock, Selection, Shape, Slide } from '../contracts'
+import type { EditState, Field, FieldValues, Lock, ModelReport, Selection, Shape, Slide } from '../contracts'
 import {
   fieldNames, lockNames, objectAt, protectedBy, sameObject, selectionText, textOf, unavailable,
 } from './review'
@@ -20,6 +21,8 @@ type Props = {
   focus: number
   thinking: boolean
   picker: Picker
+  generation: ModelReport[]
+  receipt?: ModelReport
   instruction: string
   setInstruction(text: string): void
   setTab(tab: Tab): void
@@ -58,6 +61,8 @@ export function Inspector(props: Props) {
           </button>
         </div>)}
       </> : <>
+        <ModelReceipt reports={props.generation} label="生成记录" />
+        {props.receipt && <ModelReceipt reports={[props.receipt]} label="最近一次改写" />}
         <h3>文稿中的对象</h3>
         <p className={s.muted}>可编辑 {state.deck.slides.reduce((n, p) => n + p.shapes.length, 0) - limited.length} 个
           <span> · 只读 {limited.length} 个</span></p>
@@ -83,6 +88,7 @@ export function Inspector(props: Props) {
     </div>
     <div className={s.paneScroll}>
       {!shape ? <>
+        <ModelReceipt reports={props.generation} label="生成记录" />
         <div className={s.empty}>
           <MousePointer2 />
           <h3>选择要修改的内容</h3>
@@ -171,7 +177,7 @@ function LockPanel({ target, shape, state, lock, multi, thinking }: Props & {
   )
 }
 
-function Composer({ instruction, setInstruction, thinking, picker, state, selection, rewrite, stop, focus }: Props) {
+function Composer({ instruction, setInstruction, thinking, picker, receipt, state, selection, rewrite, stop, focus }: Props) {
   const ref = useRef<HTMLTextAreaElement>(null)
   const [includePage, setIncludePage] = useState(false)
   const reason = unavailable(state, selection, 'text')
@@ -200,6 +206,7 @@ function Composer({ instruction, setInstruction, thinking, picker, state, select
         {thinking ? <><LoaderCircle className={s.spin} />正在生成…</> : <><Sparkles />生成建议</>}
       </button>
       {thinking && <button type="button" className={s.outline} onClick={stop}>停止等待</button>}
+      {!thinking && receipt && <ModelReceipt reports={[receipt]} label="最近一次改写" />}
       <small>{includePage ? '另发送本页可读取文字的前 600 字供参考，仍只允许改写选区。' : '仅发送选中文字、选区内的保护原文与指令。'}确认前不会写入文稿。</small>
     </form>
   )

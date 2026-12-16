@@ -51,8 +51,8 @@ function readUsage(reply: Record<string, unknown>): Usage {
   return usage
 }
 
-function reportOf(reply: Record<string, unknown>, choice?: ModelChoice): ModelReport {
-  const report: ModelReport = readUsage(reply)
+function reportOf(reply: Record<string, unknown>, callId: string, choice?: ModelChoice): ModelReport {
+  const report: ModelReport = { ...readUsage(reply), callId }
   const usage = record(reply.usage)
   const meta = record(reply._meta)
   const thinking = record(meta.thinking)
@@ -115,9 +115,10 @@ function readResult(reply: Record<string, unknown>): unknown {
 }
 
 export function createCompletion(complete: Complete, onUsage?: (usage: Usage) => void): Ask {
-  const pending = new Map<string, Promise<Record<string, unknown>>>()
+  const pending = new Map<string, ReturnType<typeof invoke>>()
 
   async function invoke(systemPrompt: string, content: string, maxTokens: number, sampling: Sampling & { modelName?: string }) {
+    const callId = crypto.randomUUID()
     let reply
     try {
       reply = record(await complete({
@@ -133,7 +134,7 @@ export function createCompletion(complete: Complete, onUsage?: (usage: Usage) =>
       const usage = readUsage(reply)
       void Promise.resolve().then(() => onUsage(usage)).catch(() => { /* Best effort. */ })
     }
-    return reply
+    return { reply, callId }
   }
 
   return async (systemPrompt, input, maxTokens, sampling, controls) => {
@@ -159,9 +160,9 @@ export function createCompletion(complete: Complete, onUsage?: (usage: Usage) =>
       result = invoke(systemPrompt, content, maxTokens, options).finally(() => pending.delete(key))
       pending.set(key, result)
     }
-    const reply = await result
+    const { reply, callId } = await result
     // A shared completion is billed once. Each task still needs its own route and usage receipt.
-    try { controls?.onReport?.(reportOf(reply, choice)) } catch { /* A UI observer cannot invalidate an answer. */ }
+    try { controls?.onReport?.(reportOf(reply, callId, choice)) } catch { /* A UI observer cannot invalidate an answer. */ }
     return readResult(reply)
   }
 }

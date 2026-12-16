@@ -24,7 +24,13 @@ test('generation snapshots model and effort, without placing them in the prompt 
   })
   expect(result.pages).toHaveLength(11)
   expect(onReport).toHaveBeenCalledTimes(2)
+  const reports = onReport.mock.calls.map(([r]) => r as ModelReport)
+  expect(reports.map(r => [r.first, r.last])).toEqual([[1, 6], [7, 11]])
+  expect(reports[0].callId).toBeTruthy()
+  expect(reports[1].callId).toBeTruthy()
+  expect(reports[0].callId).not.toBe(reports[1].callId)
   for (const [call] of complete.mock.calls) {
+    expect(call).not.toHaveProperty('callId')
     expect(call.modelName).toBe('writer')
     expect(call.thinking).toEqual({ effort: 'high' })
     expect(JSON.stringify([call.messages, call.systemPrompt])).not.toMatch(/writer|mutated|effort|modelName|thinking/)
@@ -42,6 +48,13 @@ test('concurrent requests deduplicate per model and effort and deliver a receipt
   expect(complete).toHaveBeenCalledTimes(4)
   expect(onUsage).toHaveBeenCalledTimes(4)
   expect(receipts).toHaveLength(5)
+  expect(receipts.every(r => !!r.callId && r.first === undefined && r.last === undefined)).toBe(true)
+  expect(new Set(receipts.map(r => r.callId)).size).toBe(4)
+  const same = receipts.filter(r => r.requestedModel === 'writer' && r.requestedThinking === 'high')
+  expect(same).toHaveLength(2)
+  expect(same[0].callId).toBe(same[1].callId)
+  await run(writer)
+  expect(receipts.at(-1)?.callId).not.toBe(same[0].callId)
   expect(complete.mock.calls[1][0].thinking).toBe(false)
   expect(complete.mock.calls[3][0]).not.toHaveProperty('thinking')
   expect(receipts.filter(r => r.requestedModel === 'editor')).toHaveLength(1)
@@ -59,6 +72,7 @@ test('response metadata is allowlisted and visible on billed truncation, with no
   await expect(ai.generate(request, { choice: writer, onReport })).rejects.toThrow('推理')
   expect(complete).toHaveBeenCalledOnce()
   expect(onReport).toHaveBeenCalledExactlyOnceWith({
+    callId: expect.any(String), first: 1, last: request.pageCount,
     model: 'actual', requestedModel: 'writer', requestedThinking: 'high', reasoningTokens: 100,
     inputTokens: 47, outputTokens: 100, effectiveTokens: 100, quotaConsumed: 0,
     thinking: true, effort: 'medium', applied: false,

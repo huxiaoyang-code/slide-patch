@@ -5,7 +5,6 @@ import {
 } from 'lucide-react'
 import type { Draft, EditResult, Field, FieldValues, Lock, ModelReport, Selection, StudioProps } from '../contracts'
 import { palette } from '../layout/palette'
-import { ModelReceipt } from './ModelReceipt'
 import { useModel } from './ModelPicker'
 import { ColorDialog } from './Colors'
 import { editableState } from './recolor'
@@ -139,7 +138,7 @@ export function Editor({ initial, saved, generation = [], ports, onHome }: Props
       setReceipt(undefined)
       const changes = await ports.ai.rewrite(prepared.request, {
         choice: picker.choice,
-        onReport(report) { if (id === requestId.current) setReceipt(report) },
+        onReport(report) { if (id === requestId.current && waiting.current) setReceipt(report) },
       })
       if (id !== requestId.current) return
       setReview(startReview(prepared, changes))
@@ -337,13 +336,11 @@ export function Editor({ initial, saved, generation = [], ports, onHome }: Props
           {overflowing && <div role="alert" className={s.warning}>本页文字可能溢出，请精简内容或单独调整字号。</div>}
         </div>
         <aside ref={inspector} tabIndex={-1} className={s.inspector} aria-label="编辑与审阅">
-          {receipt && tab !== 'info' ? <ModelReceipt reports={[receipt]} label="上次改写" />
-            : <ModelReceipt reports={generation} label="新建" />}
-          {review ? <ReviewPane state={state} review={review} update={updateReview} apply={accept}
+          {review ? <ReviewPane report={receipt} state={state} review={review} update={updateReview} apply={accept}
             mixed={!!(preview && !preview.ok && preview.code === 'mixed-format')}
             reason={preview && !preview.ok ? preview.reason : undefined}
             recheck={() => { try { updateReview(reconfirm(state, review)) } catch (e) { fail(e) } }} />
-            : <Inspector {...{ state, slide, selection, tab, setTab, focus, thinking, instruction, picker,
+            : <Inspector {...{ state, slide, selection, tab, setTab, focus, thinking, instruction, picker, generation, receipt,
               setInstruction, select, lock, modify, rewrite, stop, restore }} />}
         </aside>
       </div>

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { RefreshCw, Search } from 'lucide-react'
 import type { ModelChoice, ModelDirectory, ModelInfo, ModelScene, ThinkingMode } from '../contracts'
 import { chosenModel, defaultChoice, sceneModels, thinkingModes } from '../ai/models'
+import { priceHint } from './models'
 import m from './models.module.css'
 
 export const thinkingLabels: Record<ThinkingMode, string> = {
@@ -79,6 +80,8 @@ export function ModelPicker({ picker, disabled }: { picker: Picker; disabled: bo
   const filter = search?.trim().toLowerCase()
   const results = (models ?? []).filter(model => !filter || model.modelName === choice.modelName ||
     (model.displayName + ' ' + model.modelName).toLowerCase().includes(filter))
+  const labels = new Map<string, number>()
+  for (const model of models ?? []) labels.set(model.displayName, (labels.get(model.displayName) ?? 0) + 1)
   const busy = disabled || !models
   return <div className={m.picker}>
     <div className={m.row}>
@@ -88,7 +91,9 @@ export function ModelPicker({ picker, disabled }: { picker: Picker; disabled: bo
           onChange={event => { picker.updateModel(event.target.value); setSearch(undefined) }}>
           <option value="">{models ? '跟随 Anna 默认模型' : '读取模型中…'}</option>
           {missing && <option disabled value={choice.modelName}>{choice.modelName}（不可用）</option>}
-          {results.map(model => <option key={model.modelName} value={model.modelName}>{modelLabel(model)}</option>)}
+          {results.map(model => <option key={model.modelName} value={model.modelName}>
+            {modelLabel(model)}{labels.get(model.displayName)! > 1 && '（' + model.modelName + '）'}
+          </option>)}
         </select>
       </label>
       <label>思考强度
@@ -103,14 +108,14 @@ export function ModelPicker({ picker, disabled }: { picker: Picker; disabled: bo
       <details>
         <summary>模型与计费</summary>
         {selected && <>
-          <bdi>{selected.modelName}</bdi>
+          <bdi>{selected.modelName} · {priceHint(selected, models ?? [])}</bdi>
           <div>{modelDetail(selected)}</div>
           <div>每百万 Token 输入 {selected.inputCU ?? '未知'} CU，输出 {selected.outputCU ?? '未知'} CU
             {selected.costMultiplier !== undefined && '，倍率 ×' + selected.costMultiplier}。</div>
         </>}
         按实际调用扣费。思考可能增加用量并占用正文输出额度。
       </details>
-      {!!models && models.length > 8 && <button type="button" disabled={disabled} aria-label="搜索模型"
+      {!!models?.length && <button type="button" disabled={disabled} aria-label="搜索模型"
         aria-pressed={search !== undefined} onClick={() => setSearch(search === undefined ? '' : undefined)}>
         <Search size={14} />
       </button>}
@@ -119,8 +124,13 @@ export function ModelPicker({ picker, disabled }: { picker: Picker; disabled: bo
     </div>
     {search !== undefined && <input type="search" aria-label="筛选模型" autoFocus disabled={busy}
       placeholder="按名称筛选上方列表" value={search} onChange={e => setSearch(e.target.value)}
-      onKeyDown={e => { if (e.key === 'Enter') e.preventDefault() }} />}
+      onKeyDown={e => {
+        if (e.key === 'Enter') e.preventDefault()
+        if (e.key === 'Escape' && !e.nativeEvent.isComposing) setSearch(undefined)
+      }} />}
     {models && <>
+      {filter && !results.some(model => (model.displayName + ' ' + model.modelName).toLowerCase().includes(filter)) &&
+        <small role="status">没有匹配的模型，请更换关键词。</small>}
       {!models.length && <small>目录暂不可用，可跟随 Anna 默认模型。</small>}
       {missing ? <small role="alert">上次选择的模型不在目录中，请重新选择或刷新。</small>
         : needsVision ? <small role="alert">请选择明确支持图片理解的模型。</small>

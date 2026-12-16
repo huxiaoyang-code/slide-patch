@@ -111,6 +111,8 @@ export interface ModelDirectory {
   save(scene: ModelScene, choice: ModelChoice): Promise<void>
 }
 export type ModelReport = Usage & {
+  // One local ID per host call, shared by concurrent observers. Page ranges are requested batches.
+  callId?: string; first?: number; last?: number
   requestedModel?: string; model?: string; inputTokens?: number; reasoningTokens?: number
   effectiveTokens?: number; thinking?: boolean; effort?: string; applied?: boolean
   requestedThinking?: ThinkingMode

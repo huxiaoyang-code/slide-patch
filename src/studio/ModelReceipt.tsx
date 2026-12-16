@@ -1,9 +1,10 @@
 import type { ModelReport } from '../contracts'
+import { known, summarize } from './models'
 import { thinkingLabels } from './ModelPicker'
 import m from './models.module.css'
 
 function amount(cu?: number) {
-  if (cu === undefined) return '用量未知'
+  if (!known(cu)) return '用量未知'
   return cu > 0 && cu < 0.0001 ? '低于 0.0001 CU' : Number(cu.toFixed(4)) + ' CU'
 }
 
@@ -14,19 +15,22 @@ function actualThinking(report: ModelReport) {
   return '思考' + (report.effort ? '强度' + labels[report.effort] : '开启')
 }
 
-export function ModelReceipt({ reports, label }: { reports: ModelReport[]; label: string }) {
+export function ModelReceipt({ reports: receipts, label }: { reports: ModelReport[]; label: string }) {
+  const { reports, reported, total: sum, models } = summarize(receipts)
   const last = reports.at(-1)
   if (!last) return null
   const mismatch = reports.map(r => !!r.requestedModel && r.requestedModel !== r.model).lastIndexOf(true)
   const changed = reports[mismatch]
-  const sum = reports.reduce((total, r) => total + (r.quotaConsumed ?? 0), 0)
-  const known = reports.filter(r => r.quotaConsumed !== undefined).length
-  const total = !known ? '用量未知' : known === reports.length ? amount(sum) : '已知 ' + amount(sum) + '，部分未知'
+  const total = !reported ? '用量未知' : reported === reports.length ? amount(sum)
+    : '已知 ' + amount(sum) + '，部分未知（' + reported + '/' + reports.length + '）'
+  const route = reports.length === 1 ? '实际模型' :
+    reports.length + ' 次调用' + (models.length > 1 ? ' · ' + models.length + ' 个模型' : '') + ' · 最近使用'
   return <div className={m.receipt} data-warning={!!changed}>
     <details>
-      <summary>{label} · {reports.length > 1 ? reports.length + ' 次调用 · 最近使用' : '实际模型'} {last.model ?? '未知'} · {total}</summary>
+      <summary>{label} · {route} {last.model ?? '未知'} · {total}</summary>
       {reports.map((r, i) => <div className={m.line} key={i}>
-        <b>{i + 1}. {r.model ?? '未返回模型名'} · {amount(r.quotaConsumed)}</b>
+        <b>{r.first && r.last ? '第 ' + r.first + (r.first === r.last ? '' : '–' + r.last) + ' 页'
+          : '第 ' + (i + 1) + ' 次'} · {r.model ?? '未返回模型名'} · {amount(r.quotaConsumed)}</b>
         <div>{r.requestedModel ? '首选 ' + r.requestedModel : '跟随 Anna'}
           {r.requestedThinking && ' · 设置 ' + thinkingLabels[r.requestedThinking]} · {actualThinking(r)}
           {r.applied === false && r.requestedThinking && r.requestedThinking !== 'default' && ' · 未应用思考设置'}</div>
@@ -34,6 +38,7 @@ export function ModelReceipt({ reports, label }: { reports: ModelReport[]; label
           {r.reasoningTokens !== undefined && ' · 推理 ' + r.reasoningTokens}
           {r.effectiveTokens !== undefined && ' · 上限 ' + r.effectiveTokens}</div>
       </div>)}
+      <small>仅统计已收到的 AI 回执，不含搜图。未返回用量的请求仍可能计费。</small>
     </details>
     {changed && <div role="status">{reports.length > 1 && '第 ' + (mismatch + 1) + ' 次调用'}首选 {changed.requestedModel}，{changed.model
       ? 'Anna 实际使用了 ' + changed.model : 'Anna 未返回实际模型名'}。</div>}

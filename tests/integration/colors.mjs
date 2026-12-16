@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { expect } from '@playwright/test'
 import JSZip from 'jszip'
-import { runHost } from './host.mjs'
+import { basicMode, runHost } from './host.mjs'
 
 const [mode, ...rest] = process.argv.slice(2)
 assert(!rest.length && (mode === undefined || mode === 'staging'))
@@ -34,6 +34,7 @@ await runHost(live, live ? 'red' : 'generate', async ({ page, frame, shot, dir, 
     return copy
   }
   await click(/AI 新建/)
+  await basicMode(frame)
   const brief = frame.getByLabel('主题或材料')
   await brief.fill(live
     ? '做一份杭州秋游指南，整体采用红色系。用西湖、九溪和北山街举例，介绍适合步行的路线、沿途景色、拍照构图和出行准备。'

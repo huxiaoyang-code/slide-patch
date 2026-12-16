@@ -6,13 +6,15 @@ import {
 import type { Draft, EditResult, Field, FieldValues, Lock, ModelReport, Selection, StudioProps } from '../contracts'
 import { palette } from '../layout/palette'
 import { useModel } from './ModelPicker'
+import { photoEditHint } from './photoEditHint'
 import { ColorDialog } from './Colors'
 import { editableState } from './recolor'
 import colors from './colors.module.css'
 import { Inspector, type Tab } from './Inspector'
 import { ReviewPane } from './ReviewPane'
+import { editPage } from '../agent/edit'
 import {
-  authorize, checkedProposal, errorMessage, evaluate, fieldNames, objectAt, prepareRewrite,
+  afterDesign, authorize, checkedProposal, errorMessage, evaluate, fieldNames, objectAt, prepareRewrite,
   reconfirm, selectionText, startReview, toggleLock, unavailable, type Review,
 } from './review'
 import s from './studio.module.css'
@@ -21,14 +23,20 @@ type Props = {
   initial: Draft
   saved: boolean
   generation?: ModelReport[]
+  photoReceipt?: string
   ports: StudioProps
   onHome(): void
 }
 type Notice = { text: string; error?: boolean }
 
-export function Editor({ initial, saved, generation = [], ports, onHome }: Props) {
+export function Editor({ initial, saved, generation = [], photoReceipt, ports, onHome }: Props) {
   const picker = useModel(ports.ai.models, 'rewrite')
   const [receipt, setReceipt] = useState<ModelReport>()
+  const [reports, setReports] = useState<ModelReport[]>([])
+  const [progress, setProgress] = useState('')
+  const [design, setAgent] = useState<boolean>()
+  const agent = ports.ai.turn && (design ?? !!picker.models?.length)
+  const active = useRef<AbortController | null>(null)
   const { edits, canvas: { SlideCanvas, Thumbnail } } = ports
   const [state, setState] = useState(() => editableState(initial))
   const [choosingColors, setChoosingColors] = useState(false)
@@ -40,6 +48,7 @@ export function Editor({ initial, saved, generation = [], ports, onHome }: Props
   const [focus, setFocus] = useState(0)
   const [showPages, setShowPages] = useState(true)
   const [instruction, setInstruction] = useState('')
+  const photoHint = photoEditHint(instruction, slide, page + 1, deck.warnings)
   const [thinking, setThinking] = useState(false)
   const [review, setReview] = useState<Review>()
   const [after, setAfter] = useState(true)
@@ -87,13 +96,16 @@ export function Editor({ initial, saved, generation = [], ports, onHome }: Props
   useEffect(() => {
     if (focus) setFocus(0)
   }, [focus])
-  useEffect(() => () => { requestId.current++ }, [])
+  useEffect(() => () => { requestId.current++; active.current?.abort() }, [])
 
   function fail(error: unknown) {
     setNotice({ text: errorMessage(error), error: true })
   }
 
   function stop() {
+    active.current?.abort()
+    active.current = null
+    setProgress('')
     requestId.current++
     waiting.current = false
     setThinking(false)
@@ -128,11 +140,37 @@ export function Editor({ initial, saved, generation = [], ports, onHome }: Props
   }
 
   async function rewrite(includePage = false) {
-    if (waiting.current || review || picker.blocked || !instruction.trim()) return
+    if (waiting.current || review || picker.blocked || photoHint || !instruction.trim()) return
     waiting.current = true
     const id = ++requestId.current
     setNotice(undefined)
+    setReports([])
+    setProgress('')
     try {
+      if (agent && ports.ai.turn) {
+        const controller = new AbortController()
+        active.current = controller
+        setThinking(true)
+        setReceipt(undefined)
+        const result = await editPage({
+          turn: ports.ai.turn, signal: controller.signal, vision: !!picker.selected?.vision,
+          choice: picker.choice,
+          onReport(r) { if (id === requestId.current) setReports(prev => [...prev, r]) },
+          progress(msg) { if (id === requestId.current) setProgress(msg) },
+        }, { state, page, selection, instruction, imported: !!initial.original, edits,
+          checkExport: !initial.original ? undefined : async proposal => {
+            controller.signal.throwIfAborted()
+            setProgress('检查原生写回')
+            const candidate = edits.preview(state, proposal)
+            if (!candidate.ok) throw Error(candidate.reason)
+            await ports.pptx.exportPptx({ original: initial.original, deck: candidate.state.deck })
+          },
+        })
+        if (id !== requestId.current || currentRevision.current !== state.revision) return
+        setReview({ scope: result.scope, design: result, rows: [] })
+        setAfter(true)
+        return
+      }
       const prepared = prepareRewrite(state, selection, instruction, includePage)
       setThinking(true)
       setReceipt(undefined)
@@ -158,14 +196,15 @@ export function Editor({ initial, saved, generation = [], ports, onHome }: Props
 
   function accept() {
     if (!review || !proposal || !preview?.ok) return
-    const label = '第 ' + (page + 1) + ' 页 · ' + (review.manual ? '修改文字' : 'AI 改写 ' + proposal.changes.length + ' 项')
+    const label = '第 ' + (page + 1) + ' 页 · ' + (review.design ? 'Agent 设计' : review.manual ? '修改文字' : 'AI 改写 ' + proposal.changes.length + ' 项')
     const result = evaluate(state, proposal, () => edits.apply(state, proposal, label))
     if (!result.ok) return fail(new Error(result.reason))
     const remaining = review.rows.filter(row => !row.checked)
     reset()
     setState(result.state)
+    if (review.design) setSelection(afterDesign(state, result.state, selection))
     if (remaining.length) setReview({ scope: review.scope, rows: remaining })
-    setNotice({ text: '已应用 ' + proposal.changes.length + ' 项修改。' })
+    setNotice({ text: review.design ? '已应用本次设计，可撤销。' : '已应用 ' + proposal.changes.length + ' 项修改。' })
   }
 
   function applyResult(result: EditResult, text: string) {
@@ -180,6 +219,13 @@ export function Editor({ initial, saved, generation = [], ports, onHome }: Props
     try {
       const scope = authorize(state, selection, field)
       const changes = [{ grantId: scope.grants[0].id, value }]
+      const photo = objectAt(state, selection[0])
+      if (photo?.kind === 'readonly' && (field === 'w' || field === 'h') && typeof value === 'number') {
+        const other = field === 'w' ? 'h' : 'w'
+        const second = authorize(state, selection, other).grants[0]
+        scope.grants.push(second)
+        changes.push({ grantId: second.id, value: value * photo[other] / photo[field] })
+      }
       const label = '第 ' + (page + 1) + ' 页 · 修改' + fieldNames[field]
       const result = edits.apply(state, { scope, changes }, label)
       if (!result.ok && result.code === 'mixed-format' && field === 'text' && typeof value === 'string') {
@@ -336,11 +382,12 @@ export function Editor({ initial, saved, generation = [], ports, onHome }: Props
           {overflowing && <div role="alert" className={s.warning}>本页文字可能溢出，请精简内容或单独调整字号。</div>}
         </div>
         <aside ref={inspector} tabIndex={-1} className={s.inspector} aria-label="编辑与审阅">
-          {review ? <ReviewPane report={receipt} state={state} review={review} update={updateReview} apply={accept}
+          {review ? <ReviewPane report={receipt} reports={reports} state={state} review={review} update={updateReview} apply={accept}
             mixed={!!(preview && !preview.ok && preview.code === 'mixed-format')}
             reason={preview && !preview.ok ? preview.reason : undefined}
             recheck={() => { try { updateReview(reconfirm(state, review)) } catch (e) { fail(e) } }} />
-            : <Inspector {...{ state, slide, selection, tab, setTab, focus, thinking, instruction, picker, generation, receipt,
+            : <Inspector {...{ state, slide, selection, tab, setTab, focus, thinking, instruction, picker, generation, receipt, photoReceipt,
+              agent, setAgent, progress, reports, photoHint,
               setInstruction, select, lock, modify, rewrite, stop, restore }} />}
         </aside>
       </div>

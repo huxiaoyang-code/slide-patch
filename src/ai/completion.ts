@@ -1,7 +1,7 @@
 import type { Complete, ModelChoice, ModelControls, ModelReport, Usage } from '../contracts'
 
 type Sampling = Pick<Parameters<Complete>[0], 'temperature' | 'thinking'>
-export type Ask = (systemPrompt: string, input: object, maxTokens: number, sampling?: Sampling, controls?: ModelControls) => Promise<unknown>
+export type Ask = (systemPrompt: string, input: object, maxTokens: number, sampling?: Sampling, controls?: ModelControls & { images?: string[]; agent?: boolean }) => Promise<unknown>
 
 function record(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' ? value as Record<string, unknown> : {}
@@ -92,7 +92,9 @@ function parseOutput(text: string): unknown {
   return result
 }
 
-function readResult(reply: Record<string, unknown>): unknown {
+export class InvalidToolReply extends Error {}
+
+function readResult(reply: Record<string, unknown>, agent = false): unknown {
   switch (reply.stopReason) {
     case 'endTurn': break
     case 'maxTokens': throw new Error(record(reply.usage).reasoningTokens
@@ -108,8 +110,10 @@ function readResult(reply: Record<string, unknown>): unknown {
     throw new Error('Anna 返回的文字为空、过长或格式异常。')
   }
   try {
-    return parseOutput(text)
+    const fenced = agent && /^\s*```(?:json)?\s*([\s\S]*?)\s*```\s*$/i.exec(text)
+    return parseOutput(fenced ? fenced[1] : text)
   } catch {
+    if (agent) throw new InvalidToolReply('请返回单个完整的 JSON 对象。勿使用代码围栏、重复键、注释或原始换行。')
     throw new Error('AI 返回的 JSON 不完整或格式错误，请调整指令后重试。')
   }
 }
@@ -117,7 +121,7 @@ function readResult(reply: Record<string, unknown>): unknown {
 export function createCompletion(complete: Complete, onUsage?: (usage: Usage) => void): Ask {
   const pending = new Map<string, ReturnType<typeof invoke>>()
 
-  async function invoke(systemPrompt: string, content: string, maxTokens: number, sampling: Sampling & { modelName?: string }) {
+  async function invoke(systemPrompt: string, content: string, maxTokens: number, sampling: Sampling & { modelName?: string; images?: string[] }) {
     const callId = crypto.randomUUID()
     let reply
     try {
@@ -139,9 +143,10 @@ export function createCompletion(complete: Complete, onUsage?: (usage: Usage) =>
 
   return async (systemPrompt, input, maxTokens, sampling, controls) => {
     const content = JSON.stringify(input)
-    if (content.length > 24_000) throw new Error('请求数据过长，请精简材料或分批选择文字。')
+    if (content.length > (controls?.agent ? 120_000 : 24_000)) throw new Error('请求数据过长，请精简材料或分批选择文字。')
     const choice = controls?.choice && { ...controls.choice }
-    const options: Sampling & { modelName?: string } = { ...sampling }
+    const options: Sampling & { modelName?: string; images?: string[] } = { ...sampling }
+    if (controls?.images?.length) options.images = controls.images
     if (complete.models) options.modelName = ''
     if (choice) {
       options.modelName = choice.modelName
@@ -163,6 +168,6 @@ export function createCompletion(complete: Complete, onUsage?: (usage: Usage) =>
     const { reply, callId } = await result
     // A shared completion is billed once. Each task still needs its own route and usage receipt.
     try { controls?.onReport?.(reportOf(reply, callId, choice)) } catch { /* A UI observer cannot invalidate an answer. */ }
-    return readResult(reply)
+    return readResult(reply, controls?.agent)
   }
 }

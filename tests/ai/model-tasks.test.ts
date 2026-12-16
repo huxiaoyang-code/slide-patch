@@ -79,15 +79,20 @@ test('response metadata is allowlisted and visible on billed truncation, with no
   })
 })
 
-test('a missing route is unknown, pauses a named multi-batch job and keeps all valid slides', async () => {
-  const { ai, complete } = mockAI({ ...reply(samplePlan()), model: undefined, _meta: {} })
+test.each([undefined, 'writer-pro'])('a soft route (%s) preserves valid batches and keeps the same preference', async model => {
+  const { ai, complete } = mockAI({ ...reply(samplePlan()), model, _meta: {} })
   const receipts: ModelReport[] = []
-  await expect(ai.generate({ ...request, pageCount: 11 }, {
+  const result = await ai.generate({ ...request, pageCount: 11 }, {
     choice: writer, onReport(r) { receipts.push(r) },
-  })).rejects.toMatchObject({ message: expect.stringContaining('暂停'), plan: { pages: expect.any(Array) } })
-  expect(receipts[0].model).toBeUndefined()
-  expect(receipts[0].quotaConsumed).toBeUndefined()
-  expect(complete).toHaveBeenCalledOnce()
+  })
+  expect(result.pages).toHaveLength(11)
+  expect(complete.mock.calls.map(([req]) => req.modelName)).toEqual(['writer', 'writer'])
+  expect(receipts.map(r => [r.first, r.last])).toEqual([[1, 6], [7, 11]])
+  for (const r of receipts) {
+    expect(r.requestedModel).toBe('writer')
+    expect(r.model).toBe(model)
+    expect(r.quotaConsumed).toBeUndefined()
+  }
 })
 
 test('a route mismatch keeps single-call suggestions reviewable even when a receipt listener fails', async () => {

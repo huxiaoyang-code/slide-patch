@@ -3,10 +3,12 @@ import type { Deck, EditState, Field, HistoryEntry, Lock, Proposal, Scope, Shape
 import { read, same, uniform, write, type Attribute, type AttributePatch } from './attributes'
 import { authorize, check, locate, protectLiterals, proposalSchema, sameShape, validateValue } from './guards'
 import { capture, output, rebuild, resolve, type TextPatch } from './pieces'
+import { isRunField, sameRun, selectedRuns, writeRunStyle, type RunAddress, type RunPatch } from './runStyle'
+import { planPage, restorePage, writePage, type PagePatch } from './structure'
 import { boundaries, checkFormatting, plain, replacements, selection, splice, type Span } from './text'
 
-type Patch = TextPatch | AttributePatch
-type Inverse = { version: 1; patches: Patch[]; themePredecessor?: string | null }
+type Patch = TextPatch | AttributePatch | RunPatch
+type Inverse = { version: 1; patches: Patch[]; themePredecessor?: string | null; page?: PagePatch }
 type Edit = { patch: Patch; start: number }
 type ObjectEdit = { shape: Shape; locks: Lock[]; edits: Edit[]; ranges: Span[] }
 
@@ -19,18 +21,19 @@ const themeChange = z.strictObject({
 
 function patchesOf(entry: HistoryEntry): Patch[] {
   const record = entry.inverse as Inverse
-  check(record?.version === 1 && Array.isArray(record.patches) && record.patches.length,
+  check(record?.version === 1 && Array.isArray(record.patches) && (record.patches.length || record.page),
     '历史记录版本不兼容或已损坏。')
   return record.patches
 }
 
-function ensureDistinct(object: ObjectEdit, field: Field, range?: Span) {
+function ensureDistinct(object: ObjectEdit, field: Field, range?: Span, run?: RunAddress) {
   if (range) {
     check(!object.ranges.some(r => r.start === range.start ||
       (r.start < range.end && range.start < r.end)), '选区重复或重叠，请重新选择。')
     object.ranges.push(range)
   } else {
-    check(!object.edits.some(e => e.patch.field === field), '同一属性不能重复提交。')
+    check(!object.edits.some(({ patch }) => patch.field === field &&
+      (!run || !('run' in patch) || sameRun(patch, run))), '同一属性不能重复提交。')
   }
 }
 
@@ -51,6 +54,7 @@ function recordConsent(shape: Shape, patch: TextPatch, undo: boolean) {
 export class Transaction {
   private readonly deck: Deck
   private themePredecessor?: string | null
+  private page?: PagePatch
   private readonly objects = new Map<Shape, ObjectEdit>()
   private readonly active: { entryId: string; patch: Patch }[]
   private readonly tracks = new Map<Shape, ReturnType<typeof rebuild>>()
@@ -75,10 +79,11 @@ export class Transaction {
     return object
   }
 
-  private latest(target: Target, field: Attribute) {
+  private latest(target: Target, field: Attribute, run?: RunAddress) {
     for (let i = this.active.length - 1; i >= 0; i--) {
       const { patch, entryId } = this.active[i]
-      if (sameShape(patch, target) && patch.field === field) return entryId
+      if (sameShape(patch, target) && patch.field === field &&
+        (!run || !('run' in patch) || sameRun(patch, run))) return entryId
     }
     return null
   }
@@ -94,6 +99,7 @@ export class Transaction {
   }
 
   recolor(scope: Scope, change: NonNullable<HistoryEntry['themeChange']>, undo = false) {
+    check(!this.page && !scope.pageDesign, '整稿配色不能同时改动页面结构。')
     check(scope.grants.every(({ field, target, formatPolicy }) =>
       (field === 'color' || field === 'fill') && !target.range && !formatPolicy),
     '整稿配色只允许修改整框字色或填充色。')
@@ -131,8 +137,9 @@ export class Transaction {
   plan(input: Proposal, entryId: string) {
     const parsed = proposalSchema.safeParse(input)
     check(parsed.success, '授权、选区或修改值格式无效，请检查已勾选的建议。')
-    const { scope, changes } = parsed.data
+    const { scope, changes, structural } = parsed.data
     check(scope.revision === this.state.revision, '建议已过期，请根据当前文稿重新确认。')
+    if (structural) this.page = planPage(this.state, scope, structural)
     const grants = new Map(scope.grants.map(g => [g.id, g]))
     check(grants.size === scope.grants.length, '授权编号重复。')
     const used = new Set<string>()
@@ -143,6 +150,7 @@ export class Transaction {
       check(!used.has(grantId), '同一建议重复提交。')
       used.add(grantId)
       const { target, field, formatPolicy } = grant
+      check(!structural?.remove.includes(target.shapeId), '不能同时删除和修改同一对象。')
       const object = this.object(target, field)
       const { shape, locks, edits } = object
       validateValue(field, value)
@@ -155,13 +163,33 @@ export class Transaction {
           const patch = { ...fragment, id: entryId + '/' + serial++, origins }
           edits.push({ patch, start })
         }
+      } else if (target.range) {
+        check(shape.kind === 'text' && isRunField(field) && !formatPolicy,
+          '仅字号、字色和粗体支持局部文字样式授权。')
+        for (const address of selectedRuns(shape, target.range)) {
+          ensureDistinct(object, field, undefined, address)
+          const { style } = shape.paragraphs[address.paragraph].runs[address.run]
+          const before = style?.[field] ?? null
+          // A later field may be undone after the field that created the
+          // style record. Preserve an explicitly empty original in either order.
+          const keepEmptyStyle = style && (!Object.keys(style).length || this.active.some(({ patch }) =>
+            'run' in patch && patch.keepEmptyStyle && sameShape(patch, target) && sameRun(patch, address)))
+          const patch: RunPatch = {
+            slideId: target.slideId, shapeId: target.shapeId, ...address, field, before, after: value,
+            predecessor: this.latest(target, field, address),
+            ...(keepEmptyStyle && { keepEmptyStyle: true }),
+          }
+          edits.push({ patch, start: 0 })
+        }
       } else {
-        check(!target.range && !formatPolicy, '样式或位置变更需要明确的整框属性授权。')
+        check(!formatPolicy, '样式或位置变更需要明确的属性授权。')
         ensureDistinct(object, field)
         const before = read(shape, field)
         const patch = {
           slideId: target.slideId, shapeId: target.shapeId,
-          field, before, after: uniform(before, value), predecessor: this.latest(target, field),
+          field, before,
+          after: field === 'rotation' && before.value === null && value === 0 ? before : uniform(before, value),
+          predecessor: this.latest(target, field),
         }
         edits.push({ patch, start: 0 })
       }
@@ -172,6 +200,7 @@ export class Transaction {
   restore(entry: HistoryEntry, undo: boolean) {
     check(entry.undone === !undo, undo ? '此操作已撤销。' : '此操作尚未撤销。')
     const patches = patchesOf(entry)
+    this.page = restorePage(this.state, entry, undo)
     const { themePredecessor } = entry.inverse as Inverse
     if (entry.themeChange !== undefined || themePredecessor !== undefined) {
       check(entry.themeChange && themePredecessor !== undefined &&
@@ -189,8 +218,9 @@ export class Transaction {
         const pieces = this.track(object.shape, patch)
         start = resolve(pieces, undo ? [output(patch)] : patch.origins)
       } else {
-        ensureDistinct(object, patch.field)
-        check(this.latest(patch, patch.field) === (undo ? entry.id : patch.predecessor),
+        const address = 'run' in patch ? patch : undefined
+        ensureDistinct(object, patch.field, undefined, address)
+        check(this.latest(patch, patch.field, address) === (undo ? entry.id : patch.predecessor),
           '该属性存在依赖冲突，请先处理相关历史记录。')
       }
       object.edits.push({ patch, start })
@@ -200,7 +230,7 @@ export class Transaction {
   finish(undo = false) {
     const inverse: Inverse = { version: 1, patches: [] }
     if (this.themePredecessor !== undefined) inverse.themePredecessor = this.themePredecessor
-    for (const { shape, locks, edits } of this.objects.values()) {
+    for (const [original, { shape, locks, edits }] of this.objects) {
       const before = shape.kind === 'text' ? plain(shape) : ''
       // Right to left in each shape. Stable order also restores adjacent
       // deletions at the same offset in their original order.
@@ -211,6 +241,13 @@ export class Transaction {
           boundaries(before, start, start + (undo ? patch.after : patch.before).length)
           splice(shape, patch, start, undo)
           recordConsent(shape, patch, undo)
+        } else if ('run' in patch) {
+          check(shape.kind === 'text', '目标不是文本框。')
+          if ((patch.before ?? shape.font[patch.field]) === patch.after) continue
+          check(!edits.some(({ patch: p }) => p.field === 'text' && p.paragraph === patch.paragraph &&
+            p.slices.length > 1 && p.slices.some(s => s.run === patch.run)),
+          '跨节点改写会改变强调文字的范围，请分开调整。')
+          writeRunStyle(shape, patch, undo)
         } else {
           if (same(patch.before, patch.after)) continue
           check(same(read(shape, patch.field), undo ? patch.after : patch.before),
@@ -219,6 +256,13 @@ export class Transaction {
         }
         inverse.patches.push(patch)
       }
+      if (shape.kind === 'readonly' && (shape.w !== original.w || shape.h !== original.h)) {
+        const width = Math.round(shape.w * 12700)
+        const height = Math.round(shape.h * 12700)
+        check(Math.abs(width * original.h - height * original.w) <= original.w + original.h,
+          '图片必须等比缩放，请同时调整宽度和高度。')
+      }
+      if (shape.kind === 'rect' && shape.geometry === 'line') check(shape.h <= 1584, '线条粗细无效。')
       if (shape.kind === 'text') {
         const after = plain(shape)
         protectLiterals(locks, before, after)
@@ -232,7 +276,11 @@ export class Transaction {
         }
       }
     }
-    check(inverse.patches.length > 0, '所选内容没有变化。')
+    if (this.page) {
+      writePage(this.state, this.deck, this.page, undo)
+      inverse.page = this.page
+    }
+    check(inverse.patches.length > 0 || inverse.page, '所选内容没有变化。')
     return { deck: this.deck, inverse }
   }
 }

@@ -32,6 +32,12 @@ await runHost(false, 'generate', async ({ page, frame, dir, shot, ready, usage }
   await click(/AI 新建/)
   await frame.getByLabel('主题或材料').fill('给门店试点周报配图，本周升级进度80%。')
   await frame.getByLabel('页数').fill('5')
+  const automatic = frame.getByRole('checkbox', { name: '自动配图', exact: true })
+  if (await automatic.count()) {
+    await expect(automatic).toBeChecked()
+    await expect(generate).toBeVisible()
+    await automatic.uncheck()
+  }
   await expect(button('仅生成 5 页文字稿')).toBeVisible()
   await pick.setInputFiles({ name: '坏图.png', mimeType: 'image/png', buffer: Buffer.from('<svg/>') })
   await expect(frame.getByText(/坏图.png.*无法读取/)).toBeVisible()

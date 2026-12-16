@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import {
   ArrowRight, Check, ChevronRight, History, Info, LoaderCircle, LockKeyhole,
   MousePointer2, PencilLine, Plus, Redo2, SlidersHorizontal, Sparkles, Type, Undo2, X,
@@ -22,7 +22,13 @@ type Props = {
   thinking: boolean
   picker: Picker
   generation: ModelReport[]
+  photoReceipt?: string
+  photoHint?: string
   receipt?: ModelReport
+  agent?: boolean
+  setAgent?(enabled: boolean): void
+  progress?: string
+  reports?: ModelReport[]
   instruction: string
   setInstruction(text: string): void
   setTab(tab: Tab): void
@@ -41,7 +47,7 @@ export function Inspector(props: Props) {
   const single = selection.length === 1 && shape
   const selectedText = single && shape.kind === 'text' ? selectionText(shape, target) : ''
   const limited = tab !== 'info' ? [] : state.deck.slides.flatMap((page, i) => page.shapes
-    .filter(item => item.kind === 'readonly' || !item.editable.length)
+    .filter(item => !item.editable.length)
     .map(item => ({ page: i + 1, item })))
 
   if (tab === 'history' || tab === 'info') return <>
@@ -62,6 +68,7 @@ export function Inspector(props: Props) {
         </div>)}
       </> : <>
         <ModelReceipt reports={props.generation} label="生成记录" />
+        {props.photoReceipt && <small>{props.photoReceipt}</small>}
         {props.receipt && <ModelReceipt reports={[props.receipt]} label="最近一次改写" />}
         <h3>文稿中的对象</h3>
         <p className={s.muted}>可编辑 {state.deck.slides.reduce((n, p) => n + p.shapes.length, 0) - limited.length} 个
@@ -89,17 +96,24 @@ export function Inspector(props: Props) {
     <div className={s.paneScroll}>
       {!shape ? <>
         <ModelReceipt reports={props.generation} label="生成记录" />
-        <div className={s.empty}>
+        {props.photoReceipt && <small>{props.photoReceipt}</small>}
+        {state.deck.warnings.filter(w => /保留基础排版|复核中断|配图|历史介绍/.test(w)).map((w, i) =>
+          <p className={s.warning} role="status" key={i}>{w}</p>)}
+        {props.agent !== undefined && tab === 'ai' ? <>
+          <h3>设计当前页</h3>
+          <p className={s.muted}>直接描述改动。选中对象或文字可限定修改范围。</p>
+          <Composer {...props} />
+        </> : <div className={s.empty}>
           <MousePointer2 />
           <h3>选择要修改的内容</h3>
           <p>在画布上选择对象或选中一段文字，按 <kbd>Ctrl K</kbd> 输入修改要求。</p>
-        </div>
+        </div>}
         <div className={s.listHead}><h3>本页对象</h3><small>{slide.shapes.length}</small></div>
         {slide.shapes.map(item => <button className={s.object} key={item.id}
           onClick={() => select([{ slideId: slide.id, shapeId: item.id }])}>
           <span>{item.name}</span>
-          <small>{item.kind === 'readonly' || !item.editable.length ? '只读' :
-            item.kind === 'text' ? '文字' : '图形'}</small><ChevronRight />
+          <small>{!item.editable.length ? '只读' :
+            item.kind === 'text' ? '文字' : item.kind === 'readonly' ? '图片' : '图形'}</small><ChevronRight />
         </button>)}
         <button className={s.more} onClick={() => setTab('info')}><Info />可编辑范围与导入提示</button>
       </> : <>
@@ -128,7 +142,7 @@ function LockPanel({ target, shape, state, lock, multi, thinking }: Props & {
 }) {
   const [open, setOpen] = useState(false)
   const [literal, setLiteral] = useState('')
-  if (shape.kind === 'readonly' || !shape.editable.length) return null
+  if (!shape.editable.length) return null
   const text = shape.kind === 'text' ? textOf(shape) : ''
   const { slideId, shapeId } = target
   const locks = state.locks.filter(l => sameObject(l, target))
@@ -177,44 +191,59 @@ function LockPanel({ target, shape, state, lock, multi, thinking }: Props & {
   )
 }
 
-function Composer({ instruction, setInstruction, thinking, picker, receipt, state, selection, rewrite, stop, focus }: Props) {
+function Composer({ instruction, setInstruction, thinking, picker, receipt, state, selection, rewrite, stop, focus,
+  agent, setAgent, progress, reports, photoHint }: Props) {
   const ref = useRef<HTMLTextAreaElement>(null)
+  const hintId = useId()
   const [includePage, setIncludePage] = useState(false)
   const reason = unavailable(state, selection, 'text')
   useEffect(() => { if (focus) ref.current?.focus() }, [focus])
-  if (reason) return <p className={s.warning}>{reason}</p>
+  if (reason && agent === undefined) return <p className={s.warning}>{reason}</p>
   return (
     <form className={s.composer} onSubmit={e => { e.preventDefault(); rewrite(includePage) }}>
       <label>修改要求
-        <textarea ref={ref} rows={4} value={instruction} disabled={thinking}
-          placeholder="例如，精简表达，保留原意和数字…" onChange={e => setInstruction(e.target.value)}
+        <textarea ref={ref} rows={4} value={instruction} disabled={thinking} aria-describedby={photoHint ? hintId : undefined}
+          placeholder={agent ? '例如，突出关键数字，精简表达，标题别动…' : '例如，精简表达，保留原意和数字…'} onChange={e => setInstruction(e.target.value)}
           onKeyDown={e => {
-            if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !e.nativeEvent.isComposing)
+            if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !e.nativeEvent.isComposing) {
+              e.preventDefault()
               e.currentTarget.form?.requestSubmit()
+            }
           }} />
       </label>
+      {photoHint && <p className={s.warning} id={hintId} role="status">{photoHint}</p>}
       <div className={s.chips}>
-        {['精简表达', '更正式', '突出重点'].map(prompt => <button key={prompt} type="button" disabled={thinking}
+        {(agent ? (selection.length ? ['放大一点', '突出重点', '精简表达'] : ['重新设计本页', '优化图文比例', '突出结论'])
+          : ['精简表达', '更正式', '突出重点']).map(prompt => <button key={prompt} type="button" disabled={thinking}
           onClick={() => { setInstruction(prompt); ref.current?.focus() }}>{prompt}</button>)}
       </div>
-      <label className={s.inline}>
+      {agent !== undefined && <label className={s.inline}>
+        <input type="checkbox" checked={agent} disabled={thinking}
+          onChange={e => setAgent?.(e.target.checked)} />Agent 设计
+      </label>}
+      {!agent && <label className={s.inline}>
         <input type="checkbox" checked={includePage} disabled={thinking}
           onChange={e => setIncludePage(e.target.checked)} />附带同页上下文
-      </label>
+      </label>}
+      {!agent && reason && <p className={s.warning}>{reason}</p>}
       <ModelPicker picker={picker} disabled={thinking} />
-      <button className={s.primary} disabled={thinking || picker.blocked || !instruction.trim()}>
-        {thinking ? <><LoaderCircle className={s.spin} />正在生成…</> : <><Sparkles />生成建议</>}
+      {agent && !photoHint && <small>{picker.selected?.vision ? '将发送本页预览图与对象信息给 Anna。' : '将发送本页对象信息。选择视觉模型可看图。'}
+        {selection.length ? '只允许修改选区。' : '可调整本页未保护的对象。'}最多 7 次调用，确认后写入。</small>}
+      <button className={s.primary} disabled={thinking || picker.blocked || !!photoHint || !instruction.trim() || (!agent && !!reason)}>
+        {thinking ? <><LoaderCircle className={s.spin} />{progress?.split('\n')[0] || '正在生成…'}</> : <><Sparkles />生成建议</>}
       </button>
+      {thinking && progress?.includes('\n') && <small role="status">正在修正 · {progress.split('\n')[1]}</small>}
       {thinking && <button type="button" className={s.outline} onClick={stop}>停止等待</button>}
-      {!thinking && receipt && <ModelReceipt reports={[receipt]} label="最近一次改写" />}
-      <small>{includePage ? '另发送本页可读取文字的前 600 字供参考，仍只允许改写选区。' : '仅发送选中文字、选区内的保护原文与指令。'}确认前不会写入文稿。</small>
+      {reports?.length ? <ModelReceipt reports={reports} label="本次设计" /> :
+        !thinking && receipt && <ModelReceipt reports={[receipt]} label="最近一次改写" />}
+      {!agent && !photoHint && <small>{includePage ? '另发送本页可读取文字的前 600 字供参考，仍只允许改写选区。' : '仅发送选中文字、选区内的保护原文与指令。'}确认前不会写入文稿。</small>}
     </form>
   )
 }
 
 function currentValue(shape: Shape, target: Selection, field: Field) {
   if (field === 'fill') return shape.fill ?? '#FFFFFF'
-  if (field === 'x' || field === 'y') return String(shape[field])
+  if (field === 'x' || field === 'y' || field === 'w' || field === 'h' || field === 'rotation') return String(shape[field] ?? 0)
   if (shape.kind !== 'text') return ''
   if (field === 'text') return selectionText(shape, target)
   if (field === 'align') return shape.paragraphs[0]?.align ?? shape.align
@@ -225,9 +254,9 @@ function Properties({ state, shape, target, select, modify }: Props & { shape: S
   const fields = target.range ? shape.editable.filter(f => f === 'text') : shape.editable
   const [field, setField] = useState(fields.find(f => !protectedBy(state, target, f)) ?? fields[0])
   const [value, setValue] = useState(field ? currentValue(shape, target, field) : '')
-  if (shape.kind === 'readonly' || !field) return <p className={s.warning}>
+  if (!field) return <p className={s.warning}>
     {shape.kind === 'readonly' ? shape.reason : '此对象只读。'}</p>
-  const numeric = field === 'x' || field === 'y' || field === 'fontSize'
+  const numeric = ['x', 'y', 'fontSize', 'w', 'h', 'rotation'].includes(field)
   const disabled = protectedBy(state, target, field)
   return (
     <form className={s.composer} onSubmit={e => {
@@ -243,7 +272,7 @@ function Properties({ state, shape, target, select, modify }: Props & { shape: S
           {fields.map(f => <option key={f} value={f}>{fieldNames[f]}{protectedBy(state, target, f) ? ' · 已锁定' : ''}</option>)}
         </select>
       </label>
-      <label>{fieldNames[field]}{numeric && ' (pt)'}
+      <label>{fieldNames[field]}{numeric && (field === 'rotation' ? ' (°)' : ' (pt)')}
         {field === 'text' ?
           <textarea rows={5} disabled={disabled} value={value} onChange={e => setValue(e.target.value)} />
           : field === 'align' || field === 'bold' ?

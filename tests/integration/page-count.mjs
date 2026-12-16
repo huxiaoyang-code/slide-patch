@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import JSZip from 'jszip'
 import { expect } from '@playwright/test'
-import { runHost } from './host.mjs'
+import { basicMode, runHost } from './host.mjs'
 
 // All data is fictional. Use in-memory file payloads so no local report can enter this test.
 const sections = [
@@ -49,6 +49,7 @@ if (!mode && process.argv.length === 2) {
   await runHost(true, flow, async ({ frame, shot, page, usage, dir }) => {
     const button = name => frame.getByRole('button', { name })
     await button('AI 新建').click()
+    await basicMode(frame)
     await frame.getByLabel('选择本地资料文件').setInputFiles(bodies.map((body, i) => ({
       name: sections[i][0] + '.csv', mimeType: 'text/csv', buffer: Buffer.from(body),
     })))

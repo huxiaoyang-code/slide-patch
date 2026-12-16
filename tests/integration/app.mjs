@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { expect } from '@playwright/test'
 import JSZip from 'jszip'
-import { grant, runHost } from './host.mjs'
+import { basicMode, grant, runHost } from './host.mjs'
 
 const mode = process.argv[2] ?? 'offline'
 assert(['offline', 'staging-rewrite', 'staging-generate'].includes(mode))
@@ -43,6 +43,7 @@ for (const flow of flows) await runHost(live, flow, async ({ page, frame, shot, 
     await expect(body).toBeVisible()
     await expect(canvas.locator('img[src^="data:image/svg+xml"]')).toHaveCount(1)
     await body.click()
+    await basicMode(frame)
     await click('设置保护')
     await click('80%')
     await expect(body.locator('[data-protected]')).toHaveText('80%')
@@ -138,6 +139,7 @@ for (const flow of flows) await runHost(live, flow, async ({ page, frame, shot, 
   }
   if (flow === 'generate') {
     await click(/AI 新建/)
+    await basicMode(frame)
     await frame.getByLabel('主题或材料').fill('门店系统升级试点周报。本周已完成 80% 的门店升级。过去店长逐笔核对收银清单，现在系统自动比对，店长复查异常。下周重点核验跨店退款和库存同步。')
     await frame.getByLabel('听众').fill('区域负责人')
     await frame.getByLabel('页数').fill('5')

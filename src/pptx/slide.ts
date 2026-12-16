@@ -21,6 +21,35 @@ function metadata(node: Xml) {
 }
 function transform(node?: Xml) { return node?.child('p:spPr')?.child('a:xfrm') }
 
+// Geometry edits change existing attributes only. Never materialise an
+// inherited placeholder or guess which of several transforms applies.
+function mappedBox(node: Xml, xfrm?: Xml) {
+  return node.all('p:spPr').length === 1 && node.one('p:spPr').all('a:xfrm').length === 1
+    && xfrm?.all('a:off').length === 1 && xfrm.all('a:ext').length === 1
+    && !enabled(xfrm.attr('flipH')) && !enabled(xfrm.attr('flipV'))
+}
+
+function plainPicture(node: Xml, blip: Xml) {
+  const nv = node.child('p:nvPicPr')
+  const pic = nv?.child('p:cNvPicPr')
+  const locks = pic?.child('a:picLocks')
+  const fill = node.child('p:blipFill')!
+  const props = node.one('p:spPr')
+  if (!pic || nv?.child('p:nvPr')?.children.length || pic.all('a:picLocks').length > 1 ||
+    ['noMove', 'noSelect', 'noResize'].some(key => enabled(locks?.attr(key)))) return false
+  if (node.all('p:blipFill').length !== 1 || fill.all('a:blip').length !== 1 ||
+    blip.attr('r:link') !== undefined || fill.child('a:tile') || props.child('a:custGeom') ||
+    (props.child('a:prstGeom')?.attr('prst') ?? 'rect') !== 'rect' ||
+    props.child('a:effectLst')?.children.length || props.child('a:effectDag') ||
+    props.child('a:sp3d') || props.child('a:scene3d')) return false
+  // PowerPoint often embeds local-DPI metadata. Reject image effects and
+  // alternate SVG sources, which a raster preview cannot represent.
+  if (blip.children.some(child => child.name !== 'a:extLst' ||
+    child.children.some(ext => ext.children.some(item => !item.name.endsWith(':useLocalDpi'))))) return false
+  return [fill.child('a:srcRect'), fill.child('a:stretch')?.child('a:fillRect')]
+    .every(rect => !rect || [...rect.attributes.values()].every(v => v.value === '0'))
+}
+
 function background(slide: Xml, { layout, master }: Template, colors: Map<string, string>, parts: Parts) {
   for (const layer of [slide, layout, master]) {
     const bg = layer?.child('p:cSld')?.child('p:bg')
@@ -60,6 +89,9 @@ async function readShape(node: Xml, id: string, validId: boolean, context: Conte
   if (node.name === 'p:pic') {
     const blip = node.child('p:blipFill')?.child('a:blip')
     const image = await parts.picture(links, blip?.attr('r:embed') ?? '')
+    if (image && blip && position.w > 0 && position.h > 0 && mappedBox(node, own) && plainPicture(node, blip))
+      return { ...common, kind: 'readonly', previewKind: 'imported-photo', previewDataUrl: image,
+        editable: ['x', 'y', 'w', 'h'], reason: '可移动、等比缩放，保留原图。' }
     return readonly(image ? '图片只读，裁剪或特效以 PowerPoint 为准。' : '图片无法预览，不加载外部资源。', image)
   }
   if (node.name === 'p:graphicFrame') {
@@ -76,7 +108,10 @@ async function readShape(node: Xml, id: string, validId: boolean, context: Conte
   if (node.name !== 'p:sp') return readonly('组合或特殊对象只读，原件保留。')
   const locks = node.child('p:nvSpPr')?.child('p:cNvSpPr')?.child('a:spLocks')
   const locked = (name: string) => enabled(locks?.attr(name))
-  const canMove = !!own && !locked('noMove') && !locked('noSelect')
+  const canTransform = mappedBox(node, own) && !locked('noSelect')
+  const canMove = canTransform && !locked('noMove')
+  const canResize = canTransform && !locked('noResize') && !locked('noChangeAspect')
+    && !props?.child('a:custGeom') && position.w > 0 && position.h > 0
   const editable: Field[] = canMove ? ['x', 'y'] : []
   const rgb = color(props?.child('a:solidFill'), colors)
     ?? (!props?.child('a:noFill') && color(node.child('p:style')?.child('a:fillRef'), colors))
@@ -102,11 +137,15 @@ async function readShape(node: Xml, id: string, validId: boolean, context: Conte
     editable.push('fontSize', 'bold')
     if (simpleColor) editable.push('color')
     if (simpleAlign) editable.push('align')
+    if (canResize && (!form || form === 'rect') && !body.child('a:bodyPr')?.child('a:spAutoFit'))
+      editable.push('w', 'h')
     if (!own || !simpleColor || !simpleAlign || (form && form !== 'rect'))
       parts.warnings.add('部分文字的样式或位置来自模板或特殊效果，仅开放可安全写回的属性。')
-    return { ...common, kind: 'text', ...text, ...fill, editable }
+    return { ...common, kind: 'text', ...text, ...fill, editable,
+      ...(body.child('a:bodyPr')?.attr('wrap') === 'none' && { noWrap: true }) }
   }
   if ((form === 'rect' || form === 'ellipse') && props && !locked('noSelect')) {
+    if (canResize) editable.push('w', 'h')
     if (canSetColor(props)) editable.push('fill')
     if (!editable.length) return readonly('形状的样式和位置无法安全修改。')
     return { ...common, kind: form, ...fill, editable }

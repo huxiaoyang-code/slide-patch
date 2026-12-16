@@ -34,6 +34,7 @@ test('only opt-in adds current-page context to the host request, never another p
     const { request } = prepareRewrite(state, [selected], '精简', enabled)
     const complete = vi.fn<HostLlm['complete']>(async args => {
       const raw = args.messages[0].content
+      if (typeof raw !== 'string') throw Error('Expected a text-only request')
       const payload = JSON.parse(raw)
       expect(raw).not.toContain('OTHER_PAGE')
       expect(payload.targets[0].protectedLiterals).toEqual([])

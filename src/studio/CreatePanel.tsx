@@ -5,6 +5,7 @@ import { imageRequest, photoGuide, type Placement } from '../photos/planner'
 import { ModelPicker, type Picker } from './ModelPicker'
 import { ColorPicker, useColors } from './Colors'
 import { batchCount, callsPerRun } from '../ai/batches'
+import { requestsHistory } from '../ai/requirements'
 import type { GenerateRequest, ThemeId, PhotoPort } from '../contracts'
 import { canSelect, formats, listSources, prepareSources, readSource, type SourceFile } from '../sources'
 import s from './studio.module.css'
@@ -13,12 +14,14 @@ import c from './create.module.css'
 type Props = {
   port?: PhotoPort
   picker?: Picker
+  agent?: boolean
+  setAgent?(enabled: boolean): void
   busy: boolean
   back(): void
   generate(request: GenerateRequest, theme: ThemeId, photos: Placement[]): void
 }
 
-export function CreatePanel({ busy, back, generate, port, picker }: Props) {
+export function CreatePanel({ busy, back, generate, port, picker, agent, setAgent }: Props) {
   const [material, setMaterial] = useState('')
   const [audience, setAudience] = useState('')
   const [pageInput, setPageInput] = useState('6')
@@ -38,7 +41,10 @@ export function CreatePanel({ busy, back, generate, port, picker }: Props) {
   const active = !!(rows.length || (notice && !photos.folder.length && !photos.items.length))
   const [show, setShow] = useState(false)
   const hint = imageRequest(material)
-  const wantsPhoto = hint !== undefined && !photos.items.length
+  const [auto, setAuto] = useState<boolean>()
+  const wantsPhoto = hint !== undefined
+  const automatic = wantsPhoto && !!port && (auto ?? (!photos.items.length || /每一?页|所有页|各页|逐页|every slide/i.test(material)))
+  const textOnly = wantsPhoto && !photos.items.length && !automatic
   const pageError = !pageCount ? '页数请填写大于 0 的整数，例如 12。'
     : !Number.isSafeInteger(pageCount) ? '页数过大，浏览器无法精确表示，请输入较小的页数。' : ''
   const batches = pageError ? 0 : batchCount(pageCount)
@@ -95,6 +101,7 @@ export function CreatePanel({ busy, back, generate, port, picker }: Props) {
     generate({
       material: material.trim(), audience: audience.trim() || '根据演示要求与内容判断合适的听众',
       pageCount, ...(active ? { sources } : {}), ...(guide ? { photoGuide: guide } : {}),
+      ...(automatic ? { autoPhotos: true } : {}),
     }, colors.theme, photos.items)
   }
 
@@ -185,13 +192,25 @@ export function CreatePanel({ busy, back, generate, port, picker }: Props) {
         </div>
         <ColorPicker choice={colors} creating />
         {picker && <ModelPicker picker={picker} disabled={busy} />}
-        {wantsPhoto && <>
-          <small>你提到了配图。请先{port && '搜索选图或'}添加本地图片，可以指定页码，也可以填图片说明让 AI 配页。</small>
-          {port && <button type="button" className={s.primary} disabled={photos.busy} onClick={() => setShow(true)}>
+        {agent !== undefined && <div>
+          <label className={s.inline}><input type="checkbox" checked={agent}
+            onChange={e => setAgent?.(e.target.checked)} />Agent 设计</label>
+          <small>{agent ? (picker?.selected?.vision
+            ? '让模型逐页构图、查看渲染结果并修正。配图和页面预览将发送给 Anna。'
+            : '根据对象与排版检测逐页设计。选用视觉模型可查看配图与页面预览。') +
+            '每页最多追加 7 次调用，可随时停止。' : '采用基础排版，配图保留在本机。'}</small>
+        </div>}
+        {requestsHistory(material) && <small>生成后检查历史介绍，缺少具体史实时最多再调用一次 AI 补充。</small>}
+        {wantsPhoto && (port ? <div className={c.automatic}>
+          <label className={s.inline}><input type="checkbox" checked={automatic}
+            onChange={e => setAuto(e.target.checked)} />自动配图</label>
+          <small>{automatic ? '用' + (active ? '演示要求' : '页面内容') + '中的关键词联网配图，保留手选图片。每页最多 1 张，全稿最多 12 张。Anna 搜图和取图另计费。'
+            : photos.items.length ? '只使用已选图片。' : '自动配图已关闭，可手选图片或生成文字稿。'}</small>
+          {!photos.items.length && <button type="button" className={s.outline} disabled={photos.busy} onClick={() => setShow(true)}>
             <Search />搜索并选择图片</button>}
-        </>}
-        <button type="submit" className={wantsPhoto ? s.outline : s.primary} disabled={!ready}>
-          <Sparkles />{pageError ? '生成演示文稿' : wantsPhoto ? '仅生成 ' + pageCount + ' 页文字稿' : '生成 ' + pageCount + ' 页演示文稿'}
+        </div> : !photos.items.length && <small className={c.hint}>当前无法联网配图，请添加本地图片或仅生成文字稿。</small>)}
+        <button type="submit" className={textOnly ? s.outline : s.primary} disabled={!ready}>
+          <Sparkles />{pageError ? '生成演示文稿' : textOnly ? '仅生成 ' + pageCount + ' 页文字稿' : '生成 ' + pageCount + ' 页演示文稿'}
         </button>
       </div>
     </fieldset>

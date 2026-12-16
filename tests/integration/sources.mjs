@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, writeFile, readFile } from 'node:fs/promises'
 import { resolve, join } from 'node:path'
 import { expect } from '@playwright/test'
 import JSZip from 'jszip'
-import { runHost } from './host.mjs'
+import { basicMode, runHost } from './host.mjs'
 
 const live = process.argv[2] === 'staging'
 const dir = resolve('tmp/integration')
@@ -74,6 +74,7 @@ await runHost(live, 'sources', async ({ frame, shot, page, usage, dir: outputs }
   await expect(frame.locator('dialog pre')).toHaveText('区域,本周门店升级完成率\n北区,80%')
   await button('关闭预览').click()
   await expect(frame.getByLabel('听众')).toHaveValue('')
+  await basicMode(frame)
   await expect(generate).toBeEnabled()
   await shot('sources')
   assert.equal(usage.length, 0)

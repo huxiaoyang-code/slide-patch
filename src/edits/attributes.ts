@@ -1,5 +1,5 @@
 import type { Align, Field, FieldValues, Font, Shape, Target } from '../contracts'
-import { check, validateValue } from './guards'
+import { check, isGeometry, validateValue } from './guards'
 
 export type Attribute = Exclude<Field, 'text'>
 type Value = FieldValues[Attribute]
@@ -13,7 +13,7 @@ export type AttributePatch = Target & {
 }
 
 export function read(shape: Shape, field: Attribute): Snapshot {
-  if (field === 'fill' || field === 'x' || field === 'y') return { value: shape[field] ?? null }
+  if (field === 'fill' || isGeometry(field)) return { value: shape[field] ?? null }
   check(shape.kind === 'text', '目标不是文本框。')
   if (field === 'align') {
     return { value: shape.align, overrides: shape.paragraphs.map(p => p.align ?? null) }
@@ -36,7 +36,7 @@ export function uniform(before: Snapshot, value: Value): Snapshot {
   return { value, overrides: before.overrides.map(v => v === null ? null : value) }
 }
 
-function setFont(font: Partial<Font>, key: 'color' | 'bold' | 'fontSize', value: Value) {
+export function setFont(font: Partial<Font>, key: 'color' | 'bold' | 'fontSize', value: Value) {
   if (key === 'color') font.color = value as string
   else if (key === 'bold') font.bold = value as boolean
   else font.fontSize = value as number
@@ -44,13 +44,13 @@ function setFont(font: Partial<Font>, key: 'color' | 'bold' | 'fontSize', value:
 
 export function write(shape: Shape, field: Attribute, snapshot: Snapshot) {
   const { value, overrides } = snapshot
-  if (field === 'fill' && value === null) {
-    delete shape.fill
+  if ((field === 'fill' || field === 'rotation') && value === null) {
+    delete shape[field]
     return
   }
   validateValue(field, value)
   if (field === 'fill') shape.fill = value as string
-  else if (field === 'x' || field === 'y') shape[field] = value as number
+  else if (isGeometry(field)) shape[field] = value as number
   else {
     check(shape.kind === 'text' && value !== null && overrides, '格式记录无效。')
     let i = 0

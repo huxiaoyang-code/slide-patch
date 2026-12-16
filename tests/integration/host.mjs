@@ -27,6 +27,13 @@ function reply(contentIncludes, value) {
   })
 }
 
+// Keep the original single-call tests on their declared route, including on
+// staging where catalog discovery automatically enables the design loop.
+export async function basicMode(frame) {
+  await expect(frame.getByLabel('首选模型', { exact: true })).toBeEnabled({ timeout: 15000 })
+  await frame.getByRole('checkbox', { name: /Agent\s*设计/ }).uncheck()
+}
+
 export async function runHost(live, flow, test) {
   const dir = 'tmp/integration/' + (live ? 'staging' : 'offline')
   await mkdir(dir, { recursive: true })

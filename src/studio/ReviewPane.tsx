@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Check, LockKeyhole, PencilLine, RefreshCw, Sparkles, X } from 'lucide-react'
 import type { EditState, ModelReport } from '../contracts'
 import { ModelReceipt } from './ModelReceipt'
-import { consentToFormat, objectAt, sameObject, type Review, type Suggestion } from './review'
+import { consentToFormat, objectAt, sameObject, fieldNames, selectionText, type Review, type Suggestion } from './review'
 import s from './studio.module.css'
 
 // Keep common edges visible while emphasizing just the replacement, including emoji.
@@ -24,6 +24,7 @@ type Props = {
   state: EditState
   review: Review
   report?: ModelReport
+  reports?: ModelReport[]
   mixed?: boolean
   reason?: string
   update(next?: Review): void
@@ -31,11 +32,47 @@ type Props = {
   recheck(): void
 }
 
-export function ReviewPane({ state, review, report, reason, mixed, update, apply, recheck }: Props) {
+export function ReviewPane({ state, review, report, reports, reason, mixed, update, apply, recheck }: Props) {
   const [editing, setEditing] = useState('')
   const { rows, scope } = review
   const count = rows.filter(r => r.checked).length
   const stale = scope.revision !== state.revision
+  if (review.design) {
+    const { changes, structural } = review.design
+    const groups = new Map<string, string[]>()
+    for (const change of changes) {
+      const grant = scope.grants.find(g => g.id === change.grantId)!
+      const id = grant.target.shapeId
+      const shape = objectAt(state, grant.target)
+      const value = typeof change.value === 'number' ? +change.value.toFixed(2) :
+        typeof change.value === 'boolean' ? (change.value ? '开启' : '关闭') : change.value
+      const prefix = shape?.kind === 'text' && (grant.target.range || grant.field === 'text')
+        ? '「' + selectionText(shape, grant.target) + '」' : ''
+      const line = prefix + fieldNames[grant.field] + ' → ' + value
+      groups.set(id, [...(groups.get(id) ?? []), line])
+    }
+    return <>
+      <div className={s.paneTitle}><Sparkles />审阅设计</div>
+      <div className={s.paneScroll}>
+        <ModelReceipt reports={reports ?? []} label="本次设计" />
+        <p className={s.muted}>当前页预览，可切换修改前后对照。</p>
+        {[...groups].map(([id, list]) => <div className={s.entry} key={id}>
+          <div><b>{objectAt(state, scope.grants.find(g => g.target.shapeId === id)!.target)?.name}</b>
+            {list.map((line, i) => <small key={i}>{line}</small>)}</div>
+        </div>)}
+        {structural?.add.map(s => <p key={s.id}>新增 {s.name}{s.kind === 'text' && ' · ' + s.paragraphs.map(p => p.runs.map(r => r.text).join('')).join(' ')}</p>)}
+        {structural?.remove.map(shapeId => <p key={shapeId}>移除 {objectAt(state, { slideId: structural.slideId, shapeId })?.name}</p>)}
+        {structural?.order && <p>调整本页对象层级</p>}
+      </div>
+      <div className={s.decisions}>
+        {reason && <p className={s.warning}>{reason}</p>}
+        <div className={s.inline}>
+          <button className={s.outline} onClick={() => update()}>放弃预览</button>
+          <button className={s.primary} disabled={!!reason || stale} onClick={apply}><Check />应用设计</button>
+        </div>
+      </div>
+    </>
+  }
   function change(id: string, patch: Partial<Suggestion>) {
     update({ ...review, rows: rows.map(r => r.grantId === id ? { ...r, ...patch } : r) })
   }

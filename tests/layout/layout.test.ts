@@ -43,7 +43,7 @@ function checkShapes(slide: Slide, photo?: SlidePhoto) {
       boxes.push(s)
     } else if (s.kind === 'readonly') {
       expect(s).toMatchObject({
-        id: slide.id + '-photo', name: '配图', reason: '配图只读', editable: [],
+        id: slide.id + '-photo', name: '配图', reason: '', editable: ['x', 'y', 'w', 'h', 'rotation'],
         previewKind: 'generated-photo', previewDataUrl: photo!.dataUrl,
       })
       expect(s).not.toHaveProperty('paletteRole')

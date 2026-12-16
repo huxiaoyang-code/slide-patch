@@ -35,15 +35,15 @@ export class Page {
 
   photo(photo: SlidePhoto, area: Box) {
     this.graphics.push({
-      id: this.id + '-photo', name: '配图', kind: 'readonly', ...area, editable: [],
-      reason: '配图只读', previewKind: 'generated-photo', previewDataUrl: photo.dataUrl,
+      id: this.id + '-photo', name: '配图', kind: 'readonly', ...area, editable: ['x', 'y', 'w', 'h', 'rotation'],
+      reason: '', previewKind: 'generated-photo', previewDataUrl: photo.dataUrl,
     })
   }
 
   graphic(id: string, name: string, area: Box, paletteRole: PaletteRole, kind: 'rect' | 'ellipse' = 'rect') {
     this.graphics.push({
       id: this.id + '-' + id, name, kind, ...area, paletteRole, fill: this.colors[paletteRole],
-      editable: ['fill', 'x', 'y'],
+      editable: ['fill', 'x', 'y', 'w', 'h', 'rotation'],
     })
   }
 
@@ -55,7 +55,7 @@ export class Page {
     }
     this.copy.push({
       id: this.id + '-' + id, name, kind: 'text', ...area,
-      editable: ['text', 'fontSize', 'color', 'bold', 'align', 'x', 'y'],
+      editable: ['text', 'fontSize', 'color', 'bold', 'align', 'x', 'y', 'w', 'h', 'rotation'],
       paragraphs: text.split('\n').map(line => ({ runs: [{ text: line }] })),
       paletteRole: color, font: { fontFamily: 'Microsoft YaHei', fontSize: size, color: this.colors[color], bold },
       padding: [0, 0, 0, 0], align, vertical,

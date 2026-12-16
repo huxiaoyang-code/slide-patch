@@ -7,7 +7,7 @@ export type TextShape = Extract<Shape, { kind: 'text' }>
 export const lockNames = { all: '整个元素', content: '内容', style: '样式', position: '位置' }
 export const fieldNames: Record<Field, string> = {
   text: '文字', fontSize: '字号', color: '字色', bold: '粗体', align: '对齐',
-  x: '水平位置', y: '垂直位置', fill: '填充色',
+  x: '水平位置', y: '垂直位置', w: '宽度', h: '高度', rotation: '旋转角度', fill: '填充色',
 }
 
 export function newDraft({ deck, original }: Project): Draft {
@@ -39,8 +39,26 @@ export function selectionText(shape: TextShape, { range }: Selection) {
   return range ? text.slice(range.start, range.end) : text
 }
 
+// A scoped design can change only the selected span in each object. Keep the
+// active selection on the replacement, so the next request has the same scope.
+export function afterDesign(before: EditState, after: EditState, selection: Selection[]): Selection[] {
+  return selection.flatMap(target => {
+    const next = objectAt(after, target)
+    if (!next) return []
+    if (!target.range) return [target]
+    const prev = objectAt(before, target)
+    if (prev?.kind !== 'text' || next.kind !== 'text') return []
+    const { start, end } = target.range
+    const source = textOf(prev), result = textOf(next)
+    const last = end + result.length - source.length
+    if (last <= start || source.slice(0, start) !== result.slice(0, start) ||
+        source.slice(end) !== result.slice(last)) return []
+    return [{ ...target, range: { start, end: last } }]
+  })
+}
+
 export function protectedBy(state: EditState, target: Target, field: Field) {
-  const kind = field === 'text' ? 'content' : field === 'x' || field === 'y' ? 'position' : 'style'
+  const kind = field === 'text' ? 'content' : ['x', 'y', 'w', 'h', 'rotation'].includes(field) ? 'position' : 'style'
   return state.locks.some(l => sameObject(l, target) && (l.kind === 'all' || l.kind === kind))
 }
 
@@ -57,7 +75,7 @@ export function unavailable(state: EditState, selection: Selection[], field: Fie
   for (const target of selection) {
     const shape = objectAt(state, target)
     if (!shape) return '选区已失效，请重新选择。'
-    if (shape.kind === 'readonly') return shape.reason || '此对象只读。'
+    if (shape.kind === 'readonly' && !shape.editable.length) return shape.reason || '此对象只读。'
     if (!shape.editable.includes(field) || (field === 'text' && shape.kind !== 'text'))
       return '选区不支持修改' + fieldNames[field] + '。'
     if (protectedBy(state, target, field)) return fieldNames[field] + '已锁定，请先检查保护设置。'
@@ -116,7 +134,7 @@ export function prepareRewrite(state: EditState, selection: Selection[], instruc
 }
 
 export type Suggestion = { grantId: string; before: string; value: string; checked: boolean }
-export type Review = { scope: Scope; rows: Suggestion[]; manual?: boolean }
+export type Review = { scope: Scope; rows: Suggestion[]; manual?: boolean; design?: Proposal }
 
 export function startReview({ scope, request }: ReturnType<typeof prepareRewrite>, changes: Change[]): Review {
   // Never use model-supplied coordinates, fields or identifiers to create grants.
@@ -145,6 +163,7 @@ export function consentToFormat(review: Review): Review {
 }
 
 export function checkedProposal(review: Review): Proposal {
+  if (review.design) return review.design
   const changes = review.rows.filter(row => row.checked).map(({ grantId, value }) => ({ grantId, value }))
   return { scope: review.scope, changes }
 }
@@ -152,7 +171,7 @@ export function checkedProposal(review: Review): Proposal {
 export function evaluate(state: EditState, proposal: Proposal, edit: () => EditResult): EditResult {
   if (proposal.scope.revision !== state.revision)
     return { ok: false, reason: '文稿已变化，建议已过期，请重新核对。' }
-  if (!proposal.changes.length) return { ok: false, reason: '请勾选要采纳的建议。' }
+  if (!proposal.changes.length && !proposal.structural) return { ok: false, reason: '请勾选要采纳的建议。' }
   try {
     return edit()
   } catch (error) {

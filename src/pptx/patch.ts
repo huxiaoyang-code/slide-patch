@@ -176,25 +176,44 @@ function updateText(edits: Patches, raw: string, node: Xml, base: Text, next: Te
 
 function updateShape(edits: Patches, raw: string, node: Xml, base: Shape, next: Shape) {
   check(base.id === next.id && base.name === next.name && base.kind === next.kind
-    && base.w === next.w && base.h === next.h && base.rotation === next.rotation
+    && base.rotation === next.rotation
     && base.source?.part === next.source?.part && base.source?.shapeId === next.source?.shapeId)
   function permit(field: Field) {
     check(base.editable.includes(field), '「' + base.name + '」包含只读属性，已停止导出。')
   }
-  for (const key of ['x', 'y'] as const) {
+  if (base.kind === 'readonly' && next.kind === 'readonly') {
+    // A pre-geometry draft has the old preview label and no previewKind.
+    // Allow its unchanged photo through without promoting it to editable.
+    const legacy = base.previewKind === 'imported-photo' && next.previewKind === undefined
+      && !next.editable.length && next.reason === '图片只读，裁剪或特效以 PowerPoint 为准。'
+      && base.x === next.x && base.y === next.y && base.w === next.w && base.h === next.h
+    check(base.previewDataUrl === next.previewDataUrl &&
+      (legacy || (base.reason === next.reason && base.previewKind === next.previewKind)),
+    '只读对象已改变，无法安全导出。')
+    if (base.previewKind === 'imported-photo' && (base.w !== next.w || base.h !== next.h)) {
+      // Compare the actual exported extents, allowing for EMU rounding.
+      const w = Math.round(next.w * 12700)
+      const h = Math.round(next.h * 12700)
+      check(Math.abs(w * base.h - h * base.w) <= base.w + base.h, '图片需要等比缩放。')
+    }
+  }
+  if ((base.kind === 'rect' || base.kind === 'ellipse') && (next.kind === 'rect' || next.kind === 'ellipse'))
+    check(base.geometry === next.geometry && base.opacity === next.opacity)
+  for (const key of ['x', 'y', 'w', 'h'] as const) {
     if (base[key] === next[key]) continue
     permit(key)
     const emu = Math.round(next[key] * 12700)
-    check(Number.isFinite(next[key]) && Number.isSafeInteger(emu) && Math.abs(emu) <= 27273042316900, '对象位置无效。')
-    edits.attribute(node.one('p:spPr').one('a:xfrm').one('a:off'), key, String(emu))
+    const size = key === 'w' || key === 'h'
+    check(Number.isFinite(next[key]) && Number.isSafeInteger(emu) &&
+      Math.abs(emu) <= 27273042316900 && (!size || emu > 0), '对象的位置或尺寸无效。')
+    const target = node.one('p:spPr').one('a:xfrm').one(size ? 'a:ext' : 'a:off')
+    edits.attribute(target, key === 'w' ? 'cx' : key === 'h' ? 'cy' : key, String(emu))
   }
   if (base.fill !== next.fill) {
     permit('fill')
     setColor(edits, node.one('p:spPr'), rgb(next.fill))
   }
   if (base.kind === 'text' && next.kind === 'text') updateText(edits, raw, node, base, next, permit)
-  if (base.kind === 'readonly' && next.kind === 'readonly')
-    check(base.previewDataUrl === next.previewDataUrl && base.reason === next.reason, '只读对象已改变，无法安全导出。')
 }
 
 export function patchSlide(raw: string, nodes: Xml[], base: Slide, next: Slide) {

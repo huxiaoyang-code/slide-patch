@@ -3,7 +3,9 @@ import type { NamespaceStorage } from './drafts'
 import { connectAnna } from './anna'
 import { chosenModel, readChoice, readModels } from './ai/models'
 
-type HostRequest = Omit<Parameters<Complete>[0], 'modelName'> & {
+type Block = { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string }
+type HostRequest = Omit<Parameters<Complete>[0], 'modelName' | 'messages' | 'images'> & {
+  messages: { role: 'user' | 'assistant' | 'system'; content: string | Block[] }[]
   modelPreferences?: { hints: { name: string }[] }
 }
 export type HostLlm = {
@@ -95,18 +97,30 @@ function legacyCandidate(models: ModelInfo[], maxTokens: number) {
 
 export function modelCompletion(llm: HostLlm, storage = preferenceStorage): Complete {
   const models = directory(llm, storage)
-  const complete: Complete = async ({ modelName, ...request }) => {
+  const complete: Complete = async ({ modelName, images, ...request }) => {
     // A missing directory must not prevent a plain Anna default call.
     const selected = modelName === '' ? models.preferred
       : modelName === undefined ? legacyCandidate(await models.list(), request.maxTokens)
       : chosenModel(await models.list(), modelName)
     if (modelName && !selected) throw { code: 'MODEL_UNAVAILABLE' }
+    if (images?.length && !selected?.vision) throw { code: 'APP_MODEL_NOT_VISION_CAPABLE' }
     if (!selected) return llm.complete(request)
     // A mandatory thinker may exhaust a short rewrite budget before emitting any text.
     const target = selected.thinking?.mandatory && request.thinking === undefined
       ? Math.min(8192, request.maxTokens + 2048) : request.maxTokens
     const maxTokens = Math.min(target, selected.maxOutputTokens ?? Infinity)
     const args: HostRequest = { ...request, maxTokens }
+    if (images?.length) {
+      const blocks: Block[] = images.map(url => {
+        const match = /^data:(image\/(?:png|jpeg|webp));base64,/.exec(url)
+        if (!match || url.length > 24 * 1024 * 1024) throw new Error('无效的视觉输入')
+        return { type: 'image', data: url.slice(match[0].length), mimeType: match[1] }
+      })
+      args.messages = request.messages.map(m => m.role !== 'user' ? m :
+        { role: 'user', content: [{ type: 'text', text: m.content }, ...blocks] })
+    }
+    // Send the full catalog ID, including any provider prefix. Anna treats
+    // hints as preferences and reports the actual route separately per call.
     if (modelName !== '') args.modelPreferences = { hints: [{ name: selected.modelName }] }
     return llm.complete(args)
   }

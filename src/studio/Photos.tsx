@@ -194,7 +194,7 @@ export function PhotoPanel({ port, photos, hint, show, toggle }: Props) {
     </div>}
     {busy && <small role="status">正在处理图片…</small>}
     {photos.notice && <small className={c.note}>{photos.notice}</small>}
-    {!!items.length && <small>勾选「AI 配页」后，Anna 会根据图片说明选择页面。仅发送配图说明、临时编号和已占用的页码，原图留在本机。</small>}
+    {!!items.length && <small>「AI 配页」根据图片说明选择页面。启用视觉模型的 Agent 设计后，排版时还会发送所用配图。</small>}
     {!!items.length && <div className={c.list}>{items.map((item, i) =>
       <div className={c.photo} key={item.id}>
         <img alt={'配图 ' + (i + 1)} src={item.photo.dataUrl} />

@@ -9,7 +9,7 @@ export type Run = { text: string; style?: Partial<Font> }
 export type Paragraph = { runs: Run[]; align?: Align }
 export type FieldValues = {
   text: string; fontSize: number; color: string; bold: boolean
-  align: Align; x: number; y: number; fill: string
+  align: Align; x: number; y: number; w: number; h: number; rotation: number; fill: string
 }
 export type Field = keyof FieldValues
 export type Shape = Box & {
@@ -20,9 +20,9 @@ export type Shape = Box & {
   source?: Record<string, unknown>
 } & (
   | { kind: 'text'; paragraphs: Paragraph[]; font: Font; align: Align;
-      padding?: [number, number, number, number]; vertical?: 'top' | 'middle' | 'bottom' }
-  | { kind: 'rect' | 'ellipse' }
-  | { kind: 'readonly'; reason: string; previewDataUrl?: string; previewKind?: 'generated-table' | 'generated-photo' }
+      padding?: [number, number, number, number]; vertical?: 'top' | 'middle' | 'bottom'; noWrap?: boolean }
+  | { kind: 'rect' | 'ellipse'; geometry?: 'triangle' | 'roundRect' | 'chevron' | 'diamond' | 'rightArrow' | 'line'; opacity?: number }
+  | { kind: 'readonly'; reason: string; previewDataUrl?: string; previewKind?: 'generated-table' | 'generated-photo' | 'imported-photo'; crop?: Box }
 )
 export type Slide = { id: string; background: string; shapes: Shape[] }
 export type PhotoSource = { page: number; url: string; title: string; license?: string }
@@ -45,9 +45,10 @@ export type Selection = Target & { range?: { start: number; end: number } }
 export type Lock = Target & { kind: 'all' | 'content' | 'style' | 'position' }
   | (Target & { kind: 'literal'; value: string })
 export type Grant = { id: string; target: Selection; field: Field; formatPolicy?: 'useFirstRun' }
-export type Scope = { revision: number; grants: Grant[] }
+export type Scope = { revision: number; grants: Grant[]; pageDesign?: string }
 export type Change = { grantId: string; value: string | number | boolean }
-export type Proposal = { scope: Scope; changes: Change[] }
+export type Structural = { slideId: string; add: Shape[]; remove: string[]; order?: string[]; background?: string }
+export type Proposal = { scope: Scope; changes: Change[]; structural?: Structural }
 export type HistoryEntry = {
   id: string; label: string; undone: boolean; changes: Change[]; scope: Scope
   themeChange?: { before: ThemeId; after: ThemeId; beforeBackground: string; afterBackground: string }
@@ -87,11 +88,12 @@ export type PhotoGuide = {
 }
 // Binary photos are attached locally after the user settles the final page order.
 export type SlidePhoto = { dataUrl: string; width: number; height: number }
-export type PagePlan = { kind: PageKind; title: string; subtitle?: string; items: PageItem[]; photoId?: string; photo?: SlidePhoto }
+export type PagePlan = { kind: PageKind; title: string; subtitle?: string; items: PageItem[]; photoId?: string; photo?: SlidePhoto; imageQuery?: string }
 export type Plan = { title: string; pages: PagePlan[] }
 export type GenerateRequest = {
   // With sources, material is the brief. Only the selected text excerpts supply facts.
   material: string; audience: string; pageCount: number; sources?: string[]; photoGuide?: PhotoGuide
+  autoPhotos?: boolean
 }
 // Client-only controls. Never include signals, callbacks or full drafts in model requests.
 export type Effort = 'low' | 'medium' | 'high'
@@ -122,9 +124,11 @@ export type ModelControls = {
   onReport?(report: ModelReport): void
 }
 export type GenerateControls = ModelControls & {
+  design?: boolean
   signal?: AbortSignal
   resume?: Plan
   onProgress?(first: number, last: number, completed?: Plan): void
+  onStage?(message: string): void
 }
 export type RewriteRequest = {
   instruction: string; context?: string
@@ -133,14 +137,19 @@ export type RewriteRequest = {
 export type Usage = { quotaConsumed?: number; outputTokens?: number; latencyMs?: number }
 export type Complete = ((request: {
   messages: { role: 'user' | 'assistant' | 'system'; content: string }[]
+  images?: string[]
   maxTokens: number; systemPrompt?: string; temperature?: number; thinking?: boolean | { effort: Effort }
   modelName?: string
 }) => Promise<unknown>) & { models?: ModelDirectory }
 export interface AiPort {
   models?: ModelDirectory
+  turn?: AgentTurn
   generate(request: GenerateRequest, controls?: GenerateControls): Promise<Plan>
   rewrite(request: RewriteRequest, controls?: ModelControls): Promise<{ grantId: string; value: string }[]>
 }
+export type AgentTurn = (system: string, observation: object, controls: ModelControls & {
+  images?: string[]
+}) => Promise<unknown>
 export type CreateAI = (complete: Complete, onUsage?: (usage: Usage) => void) => AiPort
 export type ThemeMode = 'light' | 'dark'
 export type ThemeId = ThemeMode | { mode: ThemeMode; accent: string }

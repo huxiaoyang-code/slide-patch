@@ -22,6 +22,7 @@ const summary = { kind: 'summary', title: '下一步', items: [{ label: '行动'
 const calls = []
 const catalogs = []
 const errors = []
+let failNextContinuation = false
 let release
 let started
 const pending = new Promise(resolve => { release = resolve })
@@ -33,12 +34,16 @@ async function completion(request) {
   const rewrite = !!data.targets
   const split = data.totalPages === 11
   const resumed = split && data.firstPage > 1
+  if (resumed && failNextContinuation) {
+    failNextContinuation = false
+    throw Error('Mock provider failure')
+  }
   if (data.pageCount === 4) {
     started()
     await pending
     return { stopReason: 'endTurn', model: 'late-result', content: { type: 'text', text: '{}' }, _meta: { quotaConsumed: 49 } }
   }
-  const model = resumed || rewrite ? 'mock-editor' : split ? 'mock-fallback' : 'mock-writer'
+  const model = split && !resumed ? 'mock-fallback' : request.modelPreferences.hints[0].name
   const result = rewrite
     ? [{ grantId: data.targets[0].grantId, value: '试点复盘' }]
     : { title, pages: resumed ? [...points.slice(0, 4), summary] : split ? [cover, ...points]
@@ -110,6 +115,7 @@ try {
     await preferences(name, effort)
   }
   async function generate(count) {
+    await frame.getByRole('checkbox', { name: /Agent\s*设计/ }).uncheck()
     await frame.getByLabel('主题或材料').fill(title + '，复核收银、库存、退换、对账和交接记录。')
     await frame.getByLabel('听众').fill('区域负责人')
     await frame.getByLabel('页数', { exact: true }).fill(String(count))
@@ -118,6 +124,8 @@ try {
   async function selectTitle() {
     await canvas.locator('[data-shape]').filter({ hasText: title }).click()
     await button('改写整个文本框').click()
+    await expect(model).toBeEnabled()
+    await frame.getByRole('checkbox', { name: /Agent\s*设计/ }).uncheck()
     await expect(frame.getByPlaceholder(/精简表达/)).toBeVisible()
   }
   async function verifyCall(count, preferred, effort, actual, charge) {
@@ -164,26 +172,26 @@ try {
   await preferences('mock-writer', 'high')
   assert.equal(calls.length, 2, 'Opening pickers or restoring preferences must not send a completion')
 
-  // 11 pages are normally produced as 6 + 5. A complete first batch from a
-  // different model must remain usable without paying for the second batch.
+  // A different actual model is informative. Keep the first six slides and
+  // send the same hint for the five remaining slides, with no retry.
   await generate(11)
   const review = frame.getByRole('region', { name: '已生成的页面' })
-  await expect(review).toContainText('已生成 6 页，目标 11 页')
-  await expect(button('继续生成剩余 5 页')).toBeEnabled()
-  await verifyCall(3, 'mock-writer', { effort: 'high' }, 'mock-fallback', /0\.750*\s*CU/i)
-  await page.screenshot({ path: 'tmp/ai/model-pause.png' })
-  await button('使用全部 6 页').click()
-  await expect(button(/^第 \d+ 页$/)).toHaveCount(6)
+  await expect(button('第 11 页')).toBeVisible()
+  await expect(review).toHaveCount(0)
+  await verifyCall(4, 'mock-writer', { effort: 'high' }, 'mock-fallback', /1\.50*\s*CU/i)
+  await page.screenshot({ path: 'tmp/ai/model-route.png' })
   await button('第 6 页').click()
   await expect(canvas).toContainText('交接检查')
-  assert.equal(calls.length, 3)
-  // Another paused job. A refresh finds the preferred model has disappeared.
+  // A provider error does stop the next job. Refresh finds the preferred model has disappeared.
   // Replace it without resending the first six slides or changing the brief.
   await home()
   await button(/AI 新建/).click()
   await preferences('mock-writer', 'high')
+  failNextContinuation = true
   await generate(11)
-  await expect(review).toBeVisible()
+  await expect(review).toContainText('已生成 6 页，目标 11 页')
+  assert.equal(calls.length, 6)
+  await page.screenshot({ path: 'tmp/ai/model-pause.png' })
   models.shift()
   await button('刷新模型目录').click()
   await expect(button('继续生成剩余 5 页')).toBeDisabled()
@@ -193,7 +201,7 @@ try {
   await expect(frame.getByLabel('主题或材料')).toBeDisabled()
   await button('继续生成剩余 5 页').click()
   await expect(button('第 11 页')).toBeVisible()
-  await verifyCall(5, 'mock-editor', { effort: 'low' }, 'mock-editor', /1\.50*\s*CU/i)
+  await verifyCall(7, 'mock-editor', { effort: 'low' }, 'mock-editor', /1\.50*\s*CU/i)
   const last = JSON.parse(calls.at(-1).messages[0].content)
   assert.equal(last.firstPage, 7)
   assert.equal(last.pageCount, 5)
@@ -230,10 +238,10 @@ try {
   await expect(thinking).toHaveValue('default')
   assert.deepEqual(await thinking.locator('option').evaluateAll(list => list.map(o => o.value)), ['default', 'medium'])
   await expect(frame.getByText('此模型始终开启思考。')).toBeVisible()
-  assert.equal(calls.length, 6)
+  assert.equal(calls.length, 8)
   assert.ok(catalogs.some(options => options?.serviceType === 'text'))
   assert.deepEqual(errors, [])
-  console.log('PASS offline model picker, independent saved preferences, billed model and pause, resume and cancellation, 6 mock completions')
+  console.log('PASS offline model picker, independent saved preferences, rerouting, provider failure, resume and cancellation, 8 mock calls')
 } finally {
   await browser.close()
 }

@@ -130,7 +130,7 @@ test('mixed-format flattening, wrong identity, unsupported edits and loss of ori
   shape.source!.part = second
   await expect(exportPptx(p)).rejects.toThrow('对应')
   shape.source!.part = slide
-  shape.w++
+  shape.rotation = 10
   await expect(exportPptx(p)).rejects.toThrow('对应')
   await expect(exportPptx({ deck: p.deck })).rejects.toThrow('原始 PPTX')
   expect(Buffer.from(bytes).equals(p.original!)).toBe(true)

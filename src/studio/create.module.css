@@ -4,6 +4,7 @@
   padding: clamp(16px, 2vw, 24px); background: white; box-shadow: 0 4px 18px #23395a05;
 }
 .settings { gap: 16px; }
+.automatic { display: grid; gap: 6px; justify-items: start; }
 .settings > label { font-size: 16px; }
 .settings > label textarea { min-height: 124px; }
 .pageSettings { display: grid; gap: 8px; }

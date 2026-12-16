@@ -79,25 +79,34 @@ export function illustratedDeck(port: LayoutPort, plan: Plan, theme: ThemeId, it
 }
 
 export function imageRequest(brief: string): string | undefined {
-  // A blank hint opens the picker without copying the surrounding brief into search.
-  const declined = /无[需须]|无配图|不[要用需必想许加配放搜找带含能得]|不(?:自动|希望|允许)|禁止|禁用|取消配图|勿|(?<!特)别|仅用文字|纯文字|\b(?:no|without|don't|do not)\b/i
+  // A blank hint requests pictures without naming the search subject. A
+  // separate local-only instruction applies to the whole submission.
+  const offline = /(?:不[要用许能可准得]?|别|无需|禁止|严禁|请勿|避免)(?:从|到|在|去|使用|进行|自动)?(?:网上|网络|联网|上网|在线|外部)|\b(?:offline|local (?:photos?|images?) only)\b/i
+  const local = /(?:用|采用|添加|插入|放|配)(?:我|已|自己|用户|附件中|的){0,3}(?:上传|提供|本地|自带|附带|附件).{0,8}(?:图片|照片|配图|素材|图像)|(?:手动|自己|自行)(?:选择图片|配图|选图)/
+  if (offline.test(brief) || local.test(brief)) return
+  const declined = /无[需须]|无配?图|不[要用需必想许加配放搜找带含能得准]|不(?:自动|希望|允许)|禁止|禁用|取消配图|勿|(?<!特)别|仅用文字|纯文[字本]|\b(?:no|without|don't|do not)\b/i
   const explicit = /(?:搜[索寻]?|查找|寻找|找)(.{0,32}?)(?:图片|照片|配图|插图|图像|图(?=$|[\s作做放用]))/
-  const picker = /(?:配图|搜图|找图)(?!表)|(?:配|加|放)(?:上|些|几张|一张|一些)?图(?=$|\s)|image search|search for (?:photos|images)/i
-  const illustrate = /(?:配|加|放|插入|需要|附上|提供|使用|要有|带上|每一?页.{0,5}有).{0,30}(?:图片|照片|插图|图像)/
+  const picker = /(?:配图|搜图|找图)(?!表|例|标|库|纸|案|层|谱|形)|(?:配|加|放|要|带)(?:上|些|几张|一张|一些|相关的?|合适的?)?图(?=$|\s)|图文(?:并茂|结合|混排)|\b(?:image search|(?:search for|add|include|with|use) (?:photos|images|pictures))\b/i
+  const illustrate = /(?:配|加|放|插入|需要|附上|包含|提供|使用|要有|带|每一?页.{0,5}有).{0,30}(?:图片|照片|插图|图像|实景图|实拍图)(?!识别|分析|处理|压缩|检索|搜索|说明|链接|地址|编辑|算法|技术)|(?:图片|照片|插图|图像).{0,20}(?:都[要有]|必[须备]|不可少|不能少)|每一?页.{0,6}(?:一张图|一图|有图)/
   let hint: string | undefined
   for (const clause of brief.split(/[，。！？,;；.!?\r\n]/)) {
-    if (declined.test(clause)) continue
+    if (declined.test(clause) && !/(?:不可少|不能少)/.test(clause)) {
+      if (/(?:图片|配图(?!表)|插图|照片|搜图|找图|(?:要|用|有|无|带)图$|纯文[字本]|仅用文字|\b(?:images?|photos?|pictures?)\b)/i.test(clause)) hint = undefined
+      continue
+    }
+    if (/(?:配图|搜图|图片|照片|图像)(?:的)?(?:功能|工具|规范|技术|原则|方法|技巧|策略|教程|搜索|检索|识别|处理|算法|隐私|来源分析|使用统计|费用)|如何.{0,12}(?:配图|搜图)/.test(clause)) continue
     const search = clause.match(explicit)
-    if (!search && !picker.test(clause) && !illustrate.test(clause)) continue
+    const paired = /(?:图片|照片|插图)(?:跟|和|与|及|、|\+)(?:相关的?)?(?:历史|沿革|人文|起源)|(?:历史|沿革|人文|起源)(?:介绍|背景|故事)?(?:跟|和|与|及|、|\+)(?:相关的?)?(?:图片|照片|插图)/.test(clause)
+    if (!search && !paired && !picker.test(clause) && !illustrate.test(clause)) continue
     if (search && /(?:柱状|饼|折线|流程|统计|架构|思维导|脑)图$/.test(search[0])) continue
-    hint = ''
+    hint ??= ''
     if (!search) continue
     // Only a short, explicit subject between a search verb and an image noun.
     const subject = search[1].trim().replace(/^一下\s*/, '')
       .replace(/^(?:一些|点|[几两一二三四五六七八九十\d]+张)\s*/, '')
       .replace(/(?:相关)?的?$/, '').trim()
     if (/^[\p{L}\p{N} ·-]{2,24}$/u.test(subject) &&
-        !/(?:相关|合适|适合|匹配|主题|资料|内容|每页|对应|好看|几张|^高清$|根据|代表性)/.test(subject)) return subject
+        !/(?:相关|合适|适合|匹配|主题|资料|内容|每页|对应|好看|几张|^高清$|根据|代表性)/.test(subject)) hint = subject
   }
   return hint
 }

@@ -19,13 +19,14 @@ export function ModelReceipt({ reports: receipts, label }: { reports: ModelRepor
   const { reports, reported, total: sum, models } = summarize(receipts)
   const last = reports.at(-1)
   if (!last) return null
-  const mismatch = reports.map(r => !!r.requestedModel && r.requestedModel !== r.model).lastIndexOf(true)
-  const changed = reports[mismatch]
+  const different = reports.filter(r => r.requestedModel && r.model && r.requestedModel !== r.model)
+  const changed = different.at(-1)
+  const unknown = reports.filter(r => r.requestedModel && !r.model).length
   const total = !reported ? '用量未知' : reported === reports.length ? amount(sum)
     : '已知 ' + amount(sum) + '，部分未知（' + reported + '/' + reports.length + '）'
   const route = reports.length === 1 ? '实际模型' :
     reports.length + ' 次调用' + (models.length > 1 ? ' · ' + models.length + ' 个模型' : '') + ' · 最近使用'
-  return <div className={m.receipt} data-warning={!!changed}>
+  return <div className={m.receipt} data-warning={!!changed || unknown > 0}>
     <details>
       <summary>{label} · {route} {last.model ?? '未知'} · {total}</summary>
       {reports.map((r, i) => <div className={m.line} key={i}>
@@ -40,7 +41,12 @@ export function ModelReceipt({ reports: receipts, label }: { reports: ModelRepor
       </div>)}
       <small>仅统计已收到的 AI 回执，不含搜图。未返回用量的请求仍可能计费。</small>
     </details>
-    {changed && <div role="status">{reports.length > 1 && '第 ' + (mismatch + 1) + ' 次调用'}首选 {changed.requestedModel}，{changed.model
-      ? 'Anna 实际使用了 ' + changed.model : 'Anna 未返回实际模型名'}。</div>}
+    {(changed || unknown > 0) && <div role="status">
+      {changed && <>{different.length > 1 && different.length + ' 次调用与首选不同。'}
+        {reports.length > 1 && '第 ' + (reports.lastIndexOf(changed) + 1) + ' 次调用'}
+        首选 {changed.requestedModel}，Anna 实际使用了 {changed.model}。</>}
+      {unknown > 0 && (reports.length === 1 ? 'Anna 未返回实际模型名。' : unknown + ' 次调用未返回实际模型名。')}
+      首选设置未更改。
+    </div>}
   </div>
 }

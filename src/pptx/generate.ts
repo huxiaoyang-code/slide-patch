@@ -1,6 +1,6 @@
 import JSZip from 'jszip'
 import PptxGenJS from 'pptxgenjs'
-import type { Deck, PhotoSource, Shape } from '../contracts'
+import type { Box, Deck, PhotoSource, Shape } from '../contracts'
 import { isPhotoDataUrl } from '../photos/raster'
 import { photoSourceUrl } from '../photos/sourceUrl'
 import { escapeText, parseXml, Patches } from './xml'
@@ -17,6 +17,25 @@ function rgb(value: string) {
 function checked(value: string) {
   escapeText(value)
   return value
+}
+
+// PptxGenJS takes the virtual uncropped size and an absolute crop rectangle
+// in that coordinate space. It writes the latter size as the picture extent
+// and the margins as a:srcRect, leaving the embedded image intact.
+function imageCrop({ w, h }: Box, crop?: Box) {
+  if (crop === undefined) return
+  if (!crop || ![crop.x, crop.y, crop.w, crop.h].every(Number.isFinite)
+    || crop.x < 0 || crop.y < 0 || crop.w < 0.00001 || crop.h < 0.00001
+    || crop.x + crop.w > 1 + Number.EPSILON || crop.y + crop.h > 1 + Number.EPSILON)
+    throw Error('配图裁剪范围无效，请检查原图范围。')
+  const width = w / crop.w
+  const height = h / crop.h
+  // The library interprets numeric lengths >= 100 as EMUs, not inches.
+  const length = (inches: number) => inches < 100 ? inches : Math.round(inches * 914400)
+  return {
+    w: length(width), h: length(height),
+    sizing: { type: 'crop' as const, w, h, x: length(width * crop.x), y: length(height * crop.y) },
+  }
 }
 
 function photoNotes(sources: PhotoSource[], page: number) {
@@ -108,7 +127,7 @@ export async function generatePptx(deck: Deck): Promise<Uint8Array> {
       if (shape.kind === 'readonly') {
         if (w === 0 || h === 0 || !isPhotoDataUrl(shape.previewDataUrl))
           throw Error('第 ' + (index + 1) + ' 页配图无效，请重新选择图片。')
-        page.addImage({ ...box, data: shape.previewDataUrl })
+        page.addImage({ ...box, ...imageCrop(box, shape.crop), data: shape.previewDataUrl })
       } else if (shape.kind === 'text') {
         hasRichText ||= shape.paragraphs.some(p => p.runs.length > 1)
         const [top, right, bottom, left] = shape.padding ?? [0, 0, 0, 0]
@@ -118,7 +137,20 @@ export async function generatePptx(deck: Deck): Promise<Uint8Array> {
           margin: [left, right, bottom, top],
         })
       } else {
-        page.addShape(shape.kind, box)
+        const form = shape.geometry ?? shape.kind
+        const opacity = shape.opacity ?? 1
+        if (!['rect', 'ellipse', 'triangle', 'roundRect', 'chevron', 'diamond', 'rightArrow', 'line'].includes(form)
+          || !Number.isFinite(opacity) || opacity < 0 || opacity > 1) throw Error('形状或透明度无效。')
+        const transparency = (1 - opacity) * 100
+        if (form === 'line') {
+          if (!w || !h || h > 1584) throw Error('线条的长度或粗细无效。')
+          // Canvas bounds include the stroke. DrawingML rotates a zero-height
+          // horizontal line about its centre and stores thickness in points.
+          page.addShape('line', { ...box, y: box.y + box.h / 2, h: 0, fill: undefined,
+            line: { color: box.fill?.color ?? '000000', width: h, transparency } })
+        } else {
+          page.addShape(form, { ...box, fill: box.fill && { ...box.fill, transparency } })
+        }
       }
     }
     if (deck.photoSources?.length) {

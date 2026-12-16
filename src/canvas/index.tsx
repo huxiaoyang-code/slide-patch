@@ -33,7 +33,12 @@ function Canvas(props: CanvasProps) {
     s.slideId === slide.id && s.shapeId === lock.shapeId)).map(lockLabel)
   const info = [...new Set(protectedItems)].join(' · ')
   function request() {
-    if (active && !issue && !gesture.current && !error) onRequestAI(selection)
+    // The studio can also design with photos and graphics. Its editor decides
+    // which fields are available. The standalone toolbar only rewrites text.
+    const design = props.externalToolbar && selection.every(s =>
+      s.slideId === slide.id && slide.shapes.some(shape => shape.id === s.shapeId && shape.editable.length) &&
+      !pageLocks.some(lock => lock.shapeId === s.shapeId && lock.kind === 'all'))
+    if (active && (!issue || design) && !gesture.current && !error) onRequestAI(selection)
   }
 
   // Keep controls outside the scaled paper so text and focus rings stay legible.

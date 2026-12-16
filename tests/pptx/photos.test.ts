@@ -38,10 +38,10 @@ test('generated PNG and JPEG survive as native pictures next to editable text, w
     const [body, , image] = reopened.deck.slides[i].shapes
     expect(image).toMatchObject({
       name: '配图 & "A"', x: 80, y: 270, w: photo(url).w, h: 160,
-      kind: 'readonly', editable: [], previewDataUrl: url,
+      kind: 'readonly', editable: ['x', 'y', 'w', 'h'], previewDataUrl: url,
     })
     expect(image.source).toBeDefined()
-    expect(image).not.toHaveProperty('previewKind')
+    expect(image).toHaveProperty('previewKind', 'imported-photo')
     expect(body.editable).toContain('text')
     if (body.kind !== 'text') throw Error('missing text')
     body.paragraphs[0].runs[1].text = shorter

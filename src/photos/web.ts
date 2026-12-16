@@ -152,7 +152,7 @@ export function createPhotos(web: HostWeb): PhotoPort {
       const billed = charged === undefined ? '本次可能已计费。' : '本次消耗 ' + charged + ' 额度。'
       try {
         const file = new URL(result.get_url, location.origin)
-        const dev = location.hostname === 'localhost' && file.origin === location.origin &&
+        const dev = (location.hostname === 'localhost' || location.hostname === '127.0.0.1') && file.origin === location.origin &&
           /^\/_dev\/web-images\/[a-f0-9]+\.(jpg|jpeg|png|webp)$/i.test(file.pathname)
         if (file.username || file.password || (!dev && file.origin !== storage) ||
             !Number.isSafeInteger(result.bytes_size) || result.bytes_size <= 0 || result.bytes_size > maxBytes ||

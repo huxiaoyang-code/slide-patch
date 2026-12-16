@@ -1,6 +1,7 @@
 import type { Placement } from '../photos/planner'
 import { useState } from 'react'
 import type { GenerateRequest, Plan, ThemeId } from '../contracts'
+import { ModelPicker, type Picker } from './ModelPicker'
 import { batchCount, callsPerRun } from '../ai/batches'
 import s from './studio.module.css'
 
@@ -8,12 +9,13 @@ export type Checkpoint = { request: GenerateRequest; theme: ThemeId; photos: Pla
 
 type Props = {
   checkpoint: Checkpoint
+  picker: Picker
   resume(): void
   open(plan: Plan): void
   reset(): void
 }
 
-export function GenerationReview({ checkpoint, resume, open, reset }: Props) {
+export function GenerationReview({ checkpoint, picker, resume, open, reset }: Props) {
   const { plan, request } = checkpoint
   const { pages } = plan
   const [excluded, setExcluded] = useState<Set<number>>(() => new Set())
@@ -45,12 +47,13 @@ export function GenerationReview({ checkpoint, resume, open, reset }: Props) {
       <details><summary>查看已生成的标题</summary>
         <ol className={s.pageChoices}>{pages.map((page, i) => <li key={i}>{page.title}</li>)}</ol>
       </details>
+      <ModelPicker picker={picker} disabled={false} />
     </>}
     <div className={s.inline}>
       {overflow ? <button className={s.primary} disabled={selected !== target}
         onClick={() => open({ ...plan, pages: pages.filter((_, i) => !excluded.has(i)) })}>
         使用所选 {selected} 页
-      </button> : <button className={s.primary} onClick={resume}>继续生成剩余 {missing} 页</button>}
+      </button> : <button className={s.primary} disabled={picker.blocked} onClick={resume}>继续生成剩余 {missing} 页</button>}
       <button className={s.outline} onClick={() => open(plan)}>使用全部 {pages.length} 页</button>
       <button className={s.ghost} onClick={reset}>放弃本次结果，修改要求</button>
     </div>

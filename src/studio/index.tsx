@@ -3,11 +3,13 @@ import {
   ArrowRight, ChevronRight, Clock3, FileUp, Layers, LoaderCircle,
   MonitorPlay, Presentation, Sparkles, X,
 } from 'lucide-react'
-import type { Draft, DraftInfo, GenerateRequest, Plan, StudioProps, ThemeId } from '../contracts'
+import type { Draft, DraftInfo, GenerateRequest, ModelReport, Plan, StudioProps, ThemeId } from '../contracts'
 import { illustratedDeck, type Placement } from '../photos/planner'
 import { CreatePanel } from './CreatePanel'
 import { GenerationPause } from '../ai/batches'
 import { GenerationReview, type Checkpoint } from './GenerationReview'
+import { ModelReceipt } from './ModelReceipt'
+import { useModel } from './ModelPicker'
 import { Editor } from './Editor'
 import { errorMessage, newDraft } from './review'
 import s from './studio.module.css'
@@ -15,6 +17,7 @@ import s from './studio.module.css'
 type DocumentSession = {
   draft: Draft
   saved?: boolean
+  generation?: ModelReport[]
 }
 
 // Switching projects unmounts all pending selection, request and review state together.
@@ -23,7 +26,7 @@ export function Studio(ports: StudioProps) {
   return (
     <div className={s.studio} lang="zh-CN">
       {session
-        ? <Editor key={session.draft.id} ports={ports} initial={session.draft} saved={!!session.saved}
+        ? <Editor key={session.draft.id} ports={ports} initial={session.draft} saved={!!session.saved} generation={session.generation}
           onHome={() => setSession(undefined)} />
         : <Home ports={ports} open={setSession} />}
     </div>
@@ -41,6 +44,8 @@ function Home({ ports, open }: { ports: StudioProps; open(session: DocumentSessi
   const file = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
   const [creating, setCreating] = useState(false)
+  const picker = useModel(creating ? ports.ai.models : undefined, 'generate')
+  const [reports, setReports] = useState<ModelReport[]>([])
   const feedback = useRef<HTMLDivElement>(null)
   const [checkpoint, setCheckpoint] = useState<Checkpoint>()
   const controller = useRef<AbortController | null>(null)
@@ -89,18 +94,26 @@ function Home({ ports, open }: { ports: StudioProps; open(session: DocumentSessi
     })
   }
 
-  function generatedSession(plan: Plan, theme: ThemeId, photos: Placement[]) {
+  function generatedSession(plan: Plan, theme: ThemeId, photos: Placement[], generation = reports) {
     const draft = newDraft({ deck: illustratedDeck(ports.layout, plan, theme, photos) })
-    return { draft }
+    return { draft, generation }
   }
 
   function generate(request: GenerateRequest, theme: ThemeId, photos: Placement[], resume?: Plan) {
+    if (picker.blocked) return
     void run(request.sources ? '正在分析所选资料并生成演示文稿' : '正在生成演示文稿', async () => {
       const current = new AbortController()
+      const receipts = resume ? [...reports] : []
+      if (!resume) setReports([])
       controller.current = current
       try {
         const plan = await ports.ai.generate(request, {
-          signal: current.signal, resume,
+          signal: current.signal, resume, choice: picker.choice,
+          onReport(report) {
+            if (controller.current !== current) return
+            receipts.push(report)
+            setReports([...receipts])
+          },
           onProgress(first, last, completed) {
             if (current.signal.aborted) return
             if (completed) setCheckpoint({ request, theme, photos, plan: completed })
@@ -109,7 +122,7 @@ function Home({ ports, open }: { ports: StudioProps; open(session: DocumentSessi
           },
         })
         current.signal.throwIfAborted()
-        return generatedSession(plan, theme, photos)
+        return generatedSession(plan, theme, photos, receipts)
       } catch (e) {
         if (!current.signal.aborted && e instanceof GenerationPause) {
           setCheckpoint({ request, theme, photos, plan: e.plan })
@@ -126,6 +139,7 @@ function Home({ ports, open }: { ports: StudioProps; open(session: DocumentSessi
     working.current = false
     if (controller.current) {
       controller.current.abort()
+      controller.current = null
       setError('已停止等待，后续批次不会发送。已发出的请求仍可能计费。')
     }
     setBusy('')
@@ -144,8 +158,8 @@ function Home({ ports, open }: { ports: StudioProps; open(session: DocumentSessi
         <span className={s.logo}><Layers size={22} /></span>SlidePatch
       </header>
       <div className={creating ? s.createBody : s.homeBody}>
-        {creating ? <CreatePanel port={ports.photos} busy={!!busy || !!checkpoint} generate={generate}
-          back={() => { setCreating(false); setError('') }} /> : <>
+        {creating ? <CreatePanel port={ports.photos} picker={checkpoint ? undefined : picker} busy={!!busy || !!checkpoint} generate={generate}
+          back={() => { setCreating(false); setError(''); setReports([]) }} /> : <>
           <h1>开始一份演示文稿</h1>
           <div className={s.actions}>
             <button className={s.new} disabled={!!busy} onClick={() => { setCreating(true); setError('') }}>
@@ -165,11 +179,12 @@ function Home({ ports, open }: { ports: StudioProps; open(session: DocumentSessi
           </button>
         </>}
         <div ref={feedback}>
+          {creating && <ModelReceipt reports={reports} label="新建" />}
           {error && <p role={checkpoint ? 'status' : 'alert'} className={checkpoint ? s.warning : s.error}>{error}</p>}
-          {!busy && checkpoint && <GenerationReview checkpoint={checkpoint}
+          {!busy && checkpoint && <GenerationReview checkpoint={checkpoint} picker={picker}
             resume={() => generate(checkpoint.request, checkpoint.theme, checkpoint.photos, checkpoint.plan)}
             open={plan => void run('正在排版', async () => generatedSession(plan, checkpoint.theme, checkpoint.photos))}
-            reset={() => { setCheckpoint(undefined); setError('') }} />}
+            reset={() => { setCheckpoint(undefined); setError(''); setReports([]) }} />}
           {busy && <div className={s.loading} role="status">
             <LoaderCircle className={s.spin} />{busy}…
             <button className={s.ghost} onClick={stop}><X />停止等待</button>

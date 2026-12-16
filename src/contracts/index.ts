@@ -94,7 +94,32 @@ export type GenerateRequest = {
   material: string; audience: string; pageCount: number; sources?: string[]; photoGuide?: PhotoGuide
 }
 // Client-only controls. Never include signals, callbacks or full drafts in model requests.
-export type GenerateControls = {
+export type Effort = 'low' | 'medium' | 'high'
+export type ThinkingMode = 'default' | 'off' | Effort
+export type ModelScene = 'generate' | 'rewrite' | 'vision'
+// Empty name follows Anna. Neither preferences nor reports are part of the draft.
+export type ModelChoice = { modelName: string; thinking: ThinkingMode }
+export type ModelInfo = {
+  modelName: string; displayName: string; isUserPreferred: boolean
+  vision?: boolean; structured?: boolean; contextLength?: number; maxOutputTokens?: number
+  thinking?: { mandatory: boolean; efforts: Effort[]; supported: boolean }
+  inputCU?: number; outputCU?: number; costMultiplier?: number
+}
+export interface ModelDirectory {
+  list(refresh?: boolean): Promise<ModelInfo[]>
+  load(scene: ModelScene): Promise<ModelChoice>
+  save(scene: ModelScene, choice: ModelChoice): Promise<void>
+}
+export type ModelReport = Usage & {
+  requestedModel?: string; model?: string; inputTokens?: number; reasoningTokens?: number
+  effectiveTokens?: number; thinking?: boolean; effort?: string; applied?: boolean
+  requestedThinking?: ThinkingMode
+}
+export type ModelControls = {
+  choice?: ModelChoice
+  onReport?(report: ModelReport): void
+}
+export type GenerateControls = ModelControls & {
   signal?: AbortSignal
   resume?: Plan
   onProgress?(first: number, last: number, completed?: Plan): void
@@ -104,13 +129,15 @@ export type RewriteRequest = {
   targets: { grantId: string; text: string; protectedLiterals: string[] }[]
 }
 export type Usage = { quotaConsumed?: number; outputTokens?: number; latencyMs?: number }
-export type Complete = (request: {
+export type Complete = ((request: {
   messages: { role: 'user' | 'assistant' | 'system'; content: string }[]
-  maxTokens: number; systemPrompt?: string; temperature?: number; thinking?: boolean
-}) => Promise<unknown>
+  maxTokens: number; systemPrompt?: string; temperature?: number; thinking?: boolean | { effort: Effort }
+  modelName?: string
+}) => Promise<unknown>) & { models?: ModelDirectory }
 export interface AiPort {
+  models?: ModelDirectory
   generate(request: GenerateRequest, controls?: GenerateControls): Promise<Plan>
-  rewrite(request: RewriteRequest): Promise<{ grantId: string; value: string }[]>
+  rewrite(request: RewriteRequest, controls?: ModelControls): Promise<{ grantId: string; value: string }[]>
 }
 export type CreateAI = (complete: Complete, onUsage?: (usage: Usage) => void) => AiPort
 export type ThemeMode = 'light' | 'dark'

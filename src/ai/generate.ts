@@ -106,7 +106,9 @@ export async function generate(ask: Ask, request: GenerateRequest, controls: Gen
       throw new Error('配图编号或页码冲突，请检查是否有空余页面。')
     }
   }
-  const { signal, onProgress } = controls
+  const { signal, onProgress, onReport } = controls
+  const choice = controls.choice && { ...controls.choice }
+  const materialSize = material.length + (sources?.reduce((n, source) => n + source.length, 0) ?? 0)
   const documents = sources ?? [material]
   let completed = controls.resume
   for (let call = 0; call < callsPerRun; call++) {
@@ -117,7 +119,16 @@ export async function generate(ask: Ask, request: GenerateRequest, controls: Gen
     const payload = batchInput(input.data, batch, completed)
     const prompt = [role, sources && evidence, format, payload.photoGuide && images, batchPrompt(pageCount, batch)]
       .filter(Boolean).join('\n')
-    const result = await ask(prompt, payload, Math.max(1024, batch.size * 384))
+    // Scale the JSON allowance with page count and source detail. This is a
+    // transport budget, never a per-field writing instruction.
+    const budget = Math.max(1024, batch.size * 384 + Math.ceil(materialSize / 4))
+    let changedModel = false
+    const result = await ask(prompt, payload, budget, undefined, {
+      choice, onReport(report) {
+        changedModel = !!choice?.modelName && report.model !== choice.modelName
+        onReport?.(report)
+      },
+    })
     signal?.throwIfAborted()
     const parsed = planSchema.safeParse(result)
     if (!parsed.success) throw new Error('AI 返回的文稿不完整或结构异常，请检查生成要求。')
@@ -156,6 +167,9 @@ export async function generate(ask: Ask, request: GenerateRequest, controls: Gen
       throw new GenerationPause('模型生成了额外页面，请核对要保留的内容。', completed)
     }
     if (received === pageCount) return completed
+    if (changedModel) {
+      throw new GenerationPause('Anna 未确认使用首选模型，已暂停后续批次。请核对本批用量后再决定是否继续。', completed)
+    }
     if (part.pages.length < batch.size) {
       throw new GenerationPause('这批内容比预计少，已保留所有有效页面。', completed)
     }

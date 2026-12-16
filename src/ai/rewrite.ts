@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { RewriteRequest } from '../contracts'
+import type { ModelControls, RewriteRequest } from '../contracts'
 import type { Ask } from './completion'
 import { preservesLocks } from './numbers'
 
@@ -23,7 +23,7 @@ const requestSchema = z.object({
 })
 const changes = z.array(z.strictObject({ grantId, value: nonblank(3_000) })).min(1).max(20)
 
-export async function rewrite(ask: Ask, request: RewriteRequest) {
+export async function rewrite(ask: Ask, request: RewriteRequest, controls?: ModelControls) {
   // Project onto the public input fields and snapshot all grants before waiting.
   const input = requestSchema.safeParse(request)
   if (!input.success) {
@@ -41,7 +41,7 @@ export async function rewrite(ask: Ask, request: RewriteRequest) {
   const maxTokens = Math.min(4_096, 256 + length * 2 + selected.length * 64)
   const result = await ask(prompt, { instruction, context: context || undefined, targets: selected }, maxTokens, {
     thinking: false, temperature: 0.2,
-  })
+  }, controls)
   const parsed = changes.safeParse(result)
   if (!parsed.success) throw new Error('改写建议格式异常，只接受选区标识和替换文字。整批建议已拒绝。')
 

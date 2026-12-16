@@ -2,6 +2,7 @@ import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'r
 import { ArrowLeft, FileText, FolderOpen, Files, ShieldCheck, Search, Sparkles, X } from 'lucide-react'
 import { imageFormats, PhotoPanel, usePhotos } from './Photos'
 import { imageRequest, photoGuide, type Placement } from '../photos/planner'
+import { ModelPicker, type Picker } from './ModelPicker'
 import { ColorPicker, useColors } from './Colors'
 import { batchCount, callsPerRun } from '../ai/batches'
 import type { GenerateRequest, ThemeId, PhotoPort } from '../contracts'
@@ -11,12 +12,13 @@ import c from './create.module.css'
 
 type Props = {
   port?: PhotoPort
+  picker?: Picker
   busy: boolean
   back(): void
   generate(request: GenerateRequest, theme: ThemeId, photos: Placement[]): void
 }
 
-export function CreatePanel({ busy, back, generate, port }: Props) {
+export function CreatePanel({ busy, back, generate, port, picker }: Props) {
   const [material, setMaterial] = useState('')
   const [audience, setAudience] = useState('')
   const [pageInput, setPageInput] = useState('6')
@@ -42,7 +44,7 @@ export function CreatePanel({ busy, back, generate, port }: Props) {
   const batches = pageError ? 0 : batchCount(pageCount)
   const tooLong = material.trim().length > (active ? 1000 : 12000)
   const instruction = useDeferredValue(material.trim())
-  const ready = !photos.issue && !photos.busy && !show && colors.valid && !pageError && !!material.trim() && !tooLong && !busy &&
+  const ready = !picker?.blocked && !photos.issue && !photos.busy && !show && colors.valid && !pageError && !!material.trim() && !tooLong && !busy &&
     (!active || (!!selected.length && !pending && instruction === material.trim()))
 
   // Read one at a time. A cleared folder, a deselected file or a closed form
@@ -182,6 +184,7 @@ export function CreatePanel({ busy, back, generate, port }: Props) {
           </small>
         </div>
         <ColorPicker choice={colors} creating />
+        {picker && <ModelPicker picker={picker} disabled={busy} />}
         {wantsPhoto && <>
           <small>你提到了配图。请先{port && '搜索选图或'}添加本地图片，可以指定页码，也可以填图片说明让 AI 配页。</small>
           {port && <button type="button" className={s.primary} disabled={photos.busy} onClick={() => setShow(true)}>

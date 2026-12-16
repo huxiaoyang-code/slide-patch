@@ -1,17 +1,26 @@
-import type { Complete, Usage } from '../contracts'
+import type { Complete, ModelChoice, ModelControls, ModelReport, Usage } from '../contracts'
 
 type Sampling = Pick<Parameters<Complete>[0], 'temperature' | 'thinking'>
-export type Ask = (systemPrompt: string, input: object, maxTokens: number, sampling?: Sampling) => Promise<unknown>
+export type Ask = (systemPrompt: string, input: object, maxTokens: number, sampling?: Sampling, controls?: ModelControls) => Promise<unknown>
 
 function record(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' ? value as Record<string, unknown> : {}
 }
 
 function hostError(error: unknown) {
-  const { code, name, message } = record(error)
-  const codes = [code, name, message, error].filter(v => typeof v === 'string')
+  const { code, name, message, errorCode, data, details } = record(error)
+  const codes = [code, name, message, errorCode, record(data).errorCode,
+    record(details).errorCode, record(details).code, error].filter(v => typeof v === 'string')
+  if (codes.includes('MODEL_UNAVAILABLE')) return new Error('所选模型已不可用，请刷新目录并重新选择。未发送生成请求。')
+  if (codes.includes('APP_MODEL_NOT_VISION_CAPABLE') || code === -32019) {
+    return new Error('Anna 实际使用的模型无法理解图片，请改选支持视觉的模型。')
+  }
   if (codes.some(v => /^(?:APP_(?:ERR_)?)?QUOTA_EXCEEDED$/i.test(v)) || code === 429) {
-    return new Error('Anna 额度不足，请检查剩余额度或缩小本次任务。')
+    const quota = [record(details), record(data)].find(q => [q.requiredCu, q.remainingCu]
+      .every(n => typeof n === 'number' && Number.isFinite(n) && n >= 0))
+    return new Error(quota
+      ? 'Anna 额度不足。预检需要 ' + quota.requiredCu + ' CU，剩余 ' + quota.remainingCu + ' CU。可降低思考强度或缩小任务。'
+      : 'Anna 额度不足，请检查剩余额度或缩小本次任务。')
   }
   if (codes.some(v => /^(?:APP_(?:ERR_)?)?NOT_GRANTED$|^not_implemented$/i.test(v))) {
     return new Error('当前无法使用 Anna AI，请检查应用权限和模型设置。')
@@ -42,6 +51,29 @@ function readUsage(reply: Record<string, unknown>): Usage {
   return usage
 }
 
+function reportOf(reply: Record<string, unknown>, choice?: ModelChoice): ModelReport {
+  const report: ModelReport = readUsage(reply)
+  const usage = record(reply.usage)
+  const meta = record(reply._meta)
+  const thinking = record(meta.thinking)
+  const effective = record(thinking.effective)
+  const count = (n: unknown) => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 ? n : undefined
+  if (choice?.modelName) report.requestedModel = choice.modelName
+  if (choice) report.requestedThinking = choice.thinking
+  if (typeof reply.model === 'string' && /^[^\p{Cc}\p{Cf}]{1,256}$/u.test(reply.model.trim())) {
+    report.model = reply.model.trim()
+  }
+  report.inputTokens = count(usage.inputTokens)
+  report.reasoningTokens = count(usage.reasoningTokens)
+  report.effectiveTokens = count(record(meta.maxTokens).effective)
+  if (typeof thinking.applied === 'boolean') report.applied = thinking.applied
+  if (typeof effective.enabled === 'boolean') report.thinking = effective.enabled
+  if (typeof effective.effort === 'string' && /^(minimal|low|medium|high|xhigh|max)$/.test(effective.effort)) {
+    report.effort = effective.effort
+  }
+  return report
+}
+
 function parseOutput(text: string): unknown {
   let fields = 0
   const result: unknown = JSON.parse(text, (key, value: unknown) => {
@@ -63,7 +95,9 @@ function parseOutput(text: string): unknown {
 function readResult(reply: Record<string, unknown>): unknown {
   switch (reply.stopReason) {
     case 'endTurn': break
-    case 'maxTokens': throw new Error('AI 输出被截断，请减少页数或缩小选区后重试。')
+    case 'maxTokens': throw new Error(record(reply.usage).reasoningTokens
+      ? '推理占用了输出额度，正文被截断。请降低思考强度或缩小任务后再试。'
+      : 'AI 输出被截断，请减少页数或缩小选区后重试。')
     case 'contentFilter': throw new Error('内容被模型过滤，请调整材料或指令。')
     case 'toolUse': throw new Error('模型请求调用工具，本次任务只接受文字结果。')
     default: throw new Error('Anna 未确认输出完成，已停止处理。')
@@ -81,9 +115,9 @@ function readResult(reply: Record<string, unknown>): unknown {
 }
 
 export function createCompletion(complete: Complete, onUsage?: (usage: Usage) => void): Ask {
-  const pending = new Map<string, Promise<unknown>>()
+  const pending = new Map<string, Promise<Record<string, unknown>>>()
 
-  async function invoke(systemPrompt: string, content: string, maxTokens: number, sampling?: Sampling) {
+  async function invoke(systemPrompt: string, content: string, maxTokens: number, sampling: Sampling & { modelName?: string }) {
     let reply
     try {
       reply = record(await complete({
@@ -99,17 +133,35 @@ export function createCompletion(complete: Complete, onUsage?: (usage: Usage) =>
       const usage = readUsage(reply)
       void Promise.resolve().then(() => onUsage(usage)).catch(() => { /* Best effort. */ })
     }
-    return readResult(reply)
+    return reply
   }
 
-  return (systemPrompt, input, maxTokens, sampling) => {
+  return async (systemPrompt, input, maxTokens, sampling, controls) => {
     const content = JSON.stringify(input)
     if (content.length > 24_000) throw new Error('请求数据过长，请精简材料或分批选择文字。')
-    const key = JSON.stringify([systemPrompt, content, maxTokens, sampling])
-    const current = pending.get(key)
-    if (current) return current
-    const result = invoke(systemPrompt, content, maxTokens, sampling).finally(() => pending.delete(key))
-    pending.set(key, result)
-    return result
+    const choice = controls?.choice && { ...controls.choice }
+    const options: Sampling & { modelName?: string } = { ...sampling }
+    if (complete.models) options.modelName = ''
+    if (choice) {
+      options.modelName = choice.modelName
+      const mode = choice.thinking
+      if (mode === 'default') delete options.thinking
+      else if (mode === 'off') options.thinking = false
+      else {
+        options.thinking = { effort: mode }
+        // Some providers count reasoning against the same output cap as the JSON.
+        maxTokens = Math.min(8192, maxTokens + { low: 1024, medium: 2048, high: 4096 }[mode])
+      }
+    }
+    const key = JSON.stringify([systemPrompt, content, maxTokens, options])
+    let result = pending.get(key)
+    if (!result) {
+      result = invoke(systemPrompt, content, maxTokens, options).finally(() => pending.delete(key))
+      pending.set(key, result)
+    }
+    const reply = await result
+    // A shared completion is billed once. Each task still needs its own route and usage receipt.
+    try { controls?.onReport?.(reportOf(reply, choice)) } catch { /* A UI observer cannot invalidate an answer. */ }
+    return readResult(reply)
   }
 }

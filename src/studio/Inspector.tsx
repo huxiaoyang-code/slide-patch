@@ -3,6 +3,7 @@ import {
   ArrowRight, Check, ChevronRight, History, Info, LoaderCircle, LockKeyhole,
   MousePointer2, PencilLine, Plus, Redo2, SlidersHorizontal, Sparkles, Type, Undo2, X,
 } from 'lucide-react'
+import { ModelPicker, type Picker } from './ModelPicker'
 import { photoSourceUrl } from '../photos/sourceUrl'
 import type { EditState, Field, FieldValues, Lock, Selection, Shape, Slide } from '../contracts'
 import {
@@ -18,6 +19,7 @@ type Props = {
   tab: Tab
   focus: number
   thinking: boolean
+  picker: Picker
   instruction: string
   setInstruction(text: string): void
   setTab(tab: Tab): void
@@ -169,7 +171,7 @@ function LockPanel({ target, shape, state, lock, multi, thinking }: Props & {
   )
 }
 
-function Composer({ instruction, setInstruction, thinking, state, selection, rewrite, stop, focus }: Props) {
+function Composer({ instruction, setInstruction, thinking, picker, state, selection, rewrite, stop, focus }: Props) {
   const ref = useRef<HTMLTextAreaElement>(null)
   const [includePage, setIncludePage] = useState(false)
   const reason = unavailable(state, selection, 'text')
@@ -193,7 +195,8 @@ function Composer({ instruction, setInstruction, thinking, state, selection, rew
         <input type="checkbox" checked={includePage} disabled={thinking}
           onChange={e => setIncludePage(e.target.checked)} />附带同页上下文
       </label>
-      <button className={s.primary} disabled={thinking || !instruction.trim()}>
+      <ModelPicker picker={picker} disabled={thinking} />
+      <button className={s.primary} disabled={thinking || picker.blocked || !instruction.trim()}>
         {thinking ? <><LoaderCircle className={s.spin} />正在生成…</> : <><Sparkles />生成建议</>}
       </button>
       {thinking && <button type="button" className={s.outline} onClick={stop}>停止等待</button>}

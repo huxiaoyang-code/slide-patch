@@ -3,8 +3,10 @@ import {
   ArrowLeft, ChevronLeft, ChevronRight, CircleAlert, Download, History, Info, Layers, PanelLeft,
   Redo2, Save, Sparkles, Undo2, X,
 } from 'lucide-react'
-import type { Draft, EditResult, Field, FieldValues, Lock, Selection, StudioProps } from '../contracts'
+import type { Draft, EditResult, Field, FieldValues, Lock, ModelReport, Selection, StudioProps } from '../contracts'
 import { palette } from '../layout/palette'
+import { ModelReceipt } from './ModelReceipt'
+import { useModel } from './ModelPicker'
 import { ColorDialog } from './Colors'
 import { editableState } from './recolor'
 import colors from './colors.module.css'
@@ -19,12 +21,15 @@ import s from './studio.module.css'
 type Props = {
   initial: Draft
   saved: boolean
+  generation?: ModelReport[]
   ports: StudioProps
   onHome(): void
 }
 type Notice = { text: string; error?: boolean }
 
-export function Editor({ initial, saved, ports, onHome }: Props) {
+export function Editor({ initial, saved, generation = [], ports, onHome }: Props) {
+  const picker = useModel(ports.ai.models, 'rewrite')
+  const [receipt, setReceipt] = useState<ModelReport>()
   const { edits, canvas: { SlideCanvas, Thumbnail } } = ports
   const [state, setState] = useState(() => editableState(initial))
   const [choosingColors, setChoosingColors] = useState(false)
@@ -124,14 +129,18 @@ export function Editor({ initial, saved, ports, onHome }: Props) {
   }
 
   async function rewrite(includePage = false) {
-    if (waiting.current || review || !instruction.trim()) return
+    if (waiting.current || review || picker.blocked || !instruction.trim()) return
     waiting.current = true
     const id = ++requestId.current
     setNotice(undefined)
     try {
       const prepared = prepareRewrite(state, selection, instruction, includePage)
       setThinking(true)
-      const changes = await ports.ai.rewrite(prepared.request)
+      setReceipt(undefined)
+      const changes = await ports.ai.rewrite(prepared.request, {
+        choice: picker.choice,
+        onReport(report) { if (id === requestId.current) setReceipt(report) },
+      })
       if (id !== requestId.current) return
       setReview(startReview(prepared, changes))
       setAfter(true)
@@ -328,11 +337,13 @@ export function Editor({ initial, saved, ports, onHome }: Props) {
           {overflowing && <div role="alert" className={s.warning}>本页文字可能溢出，请精简内容或单独调整字号。</div>}
         </div>
         <aside ref={inspector} tabIndex={-1} className={s.inspector} aria-label="编辑与审阅">
+          {receipt && tab !== 'info' ? <ModelReceipt reports={[receipt]} label="上次改写" />
+            : <ModelReceipt reports={generation} label="新建" />}
           {review ? <ReviewPane state={state} review={review} update={updateReview} apply={accept}
             mixed={!!(preview && !preview.ok && preview.code === 'mixed-format')}
             reason={preview && !preview.ok ? preview.reason : undefined}
             recheck={() => { try { updateReview(reconfirm(state, review)) } catch (e) { fail(e) } }} />
-            : <Inspector {...{ state, slide, selection, tab, setTab, focus, thinking, instruction,
+            : <Inspector {...{ state, slide, selection, tab, setTab, focus, thinking, instruction, picker,
               setInstruction, select, lock, modify, rewrite, stop, restore }} />}
         </aside>
       </div>
